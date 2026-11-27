@@ -70,10 +70,17 @@ let
     "FN-125b-a6b-gyro-coder-l-tq3"
     "FN-125b-a6b-exl3-2.68bpw"
   ];
-  modelOverrides = lib.genAttrs routerModels (_: {
-    reasoning = true;
-    compat.thinkingFormat = "qwen-chat-template";
-  });
+  # Inkling-2-Mini is not a Qwen: its template takes a thinking-effort number, which the Strata
+  # server fills from the request's reasoning_effort, so it needs no thinkingFormat override.
+  inklingModels = [ "inkling-2-mini-iq3s" ];
+  modelOverrides =
+    lib.genAttrs routerModels (_: {
+      reasoning = true;
+      compat.thinkingFormat = "qwen-chat-template";
+    })
+    // lib.genAttrs inklingModels (_: {
+      reasoning = true;
+    });
 
   # graphify (PyPI `graphifyy`) is installed with uv against Nix's Python, since uv's
   # own downloaded interpreters cannot run on NixOS. Pinned: bump only after review.

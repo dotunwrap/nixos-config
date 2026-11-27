@@ -24,6 +24,7 @@ _:
       orcaCoder.enable = true;
       gyroM.enable = true;
       gyroCoder.enable = true;
+      inkling.enable = true;
     };
     # ExLlamaV3 via TabbyAPI, experts split between the cards and RAM, as `FN-125b-a6b-exl3-2.68bpw`.
     tabbyapi.enable = true;
