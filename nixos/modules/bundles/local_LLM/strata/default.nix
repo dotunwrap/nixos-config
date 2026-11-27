@@ -13,40 +13,78 @@ let
 
   # Strata ships as a prebuilt Python + CUDA bundle, so it needs an FHS loader. Nix doesn't build
   # it: it fetches upstream's release tarballs (the same files `strata update` downloads, checked
-  # against the release's SHA256SUMS.txt) and unpacks them into the store. Bump `release`, the
-  # versions and the hashes together; the feed's engine and Control versions move separately.
-  release = "v0.2.16";
-  controlVersion = "0.1.62";
-  engineVersion = "0.1.62";
+  # against the release's SHA256SUMS.txt and the signed feed) and unpacks them into the store. A
+  # release only re-ships the components that changed, so each one names the release it came from.
+  # Bump the releases, versions and hashes together, taking them from the release's
+  # strata-feed.json: Control (the Terminal, which holds the server), the Qwen engine, and the
+  # Inkling engine (a separate "shape" engine, only for Inkling-2-Mini).
+  controlRelease = "v0.2.23";
+  controlVersion = "0.1.70";
+  engineRelease = "v0.2.22";
+  engineVersion = "0.1.69";
+  inklingRelease = "v0.2.23";
+  inklingVersion = "0.1.70";
   engineFolder = "${engineVersion}-linux-x86_64-cuda-cuda13";
+  inklingFolder = "${inklingVersion}-linux-x86_64-cuda-cuda13";
 
   fetchRelease =
-    name: sha256:
+    release: name: sha256:
     pkgs.fetchurl {
       url = "https://github.com/Niko1221/Strata/releases/download/${release}/${name}";
       inherit name sha256;
     };
 
-  controlSrc = fetchRelease "strata-control-${controlVersion}-linux-x86_64.tar.gz" "045b6a7d7fbfbddab814794db5763d6244c887a394403b9fe0e8a4714d9bef8c";
-  engineSrc = fetchRelease "strata-engine-${engineVersion}-linux-x86_64-cuda-cuda13.tar.gz" "6723e1b6b6042bfe1d368723ebf873afb0fa65f4f1908d948dd865098f6cfb9e";
+  controlSha256 = "f38d85bd5bd19393808e2bd0c7867e34c4fed968065371d77f37c11c451eeb6a";
+  controlSrc =
+    fetchRelease controlRelease "strata-control-${controlVersion}-linux-x86_64.tar.gz"
+      controlSha256;
+  engineSrc =
+    fetchRelease engineRelease "strata-engine-${engineVersion}-linux-x86_64-cuda-cuda13.tar.gz"
+      "85e2cb1f1624269eeb42c21b2693400ee898625bccb5be994ff101d3474f083f";
+  inklingSrc =
+    fetchRelease inklingRelease "strata-inkling-${inklingVersion}-linux-x86_64-cuda-cuda13.tar.gz"
+      "a04fa5501db69950f0bf9bd369fec9619d243158b2705ba10c8b5ec95ec7fc9e";
 
   # The component folder (STRATA_COMPONENTS_DIR) as `strata update` would have left it. Control is
   # unpacked inside it rather than linked in: Strata refuses an active.json whose folder resolves
-  # outside the control folder.
+  # outside the control folder. The Inkling engine goes where Strata looks for a shape engine,
+  # shapes/<shape>/engine/<package>/ with engine-component.json directly inside the package.
   components = pkgs.runCommand "strata-components-${controlVersion}" { } ''
-    mkdir -p $out/control/${controlVersion} $out/engine/${engineFolder}
+    mkdir -p $out/control/${controlVersion} $out/engine/${engineFolder} $out/shapes/inkling2/engine/${inklingFolder}
     tar -xzf ${controlSrc} -C $out/control/${controlVersion}
     tar -xzf ${engineSrc} -C $out/engine/${engineFolder}
+    tar -xzf ${inklingSrc} -C $out/shapes/inkling2/engine/${inklingFolder}
     echo '${
       builtins.toJSON {
         version = controlVersion;
         folder = controlVersion;
-        sha256 = "045b6a7d7fbfbddab814794db5763d6244c887a394403b9fe0e8a4714d9bef8c";
+        sha256 = controlSha256;
       }
     }' > $out/control/active.json
   '';
   control = "${components}/control/${controlVersion}";
   engine = "${components}/engine/${engineFolder}";
+
+  # Inkling-2-Mini's serve tokenizer directory (vocab.json, merges.txt, chat_template.jinja ...),
+  # which `strata setup` builds from the tokenizer.json and chat template that sit beside the
+  # official .strata packs. Same pinned commit and converter (tools/inkling_tokenizer.py, from
+  # Control) as setup, run here so the unit's config stays read-only.
+  inklingTokenizer =
+    let
+      packCommit = "5623ceb47d7a01db827460ce1c23e7818a75661b";
+      hf =
+        file: hash:
+        pkgs.fetchurl {
+          url = "https://huggingface.co/strata-engine/Inkling-2-Mini-Strata/resolve/${packCommit}/${file}";
+          inherit hash;
+        };
+    in
+    pkgs.runCommand "strata-inkling-tokenizer" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+      python3 -I ${control}/tools/inkling_tokenizer.py \
+        --hf-json ${hf "tokenizer.json" "sha256-fzMnJ/mj8JPdRSo5zJeOZ1difl2tGwZzqk51F08jbdY="} \
+        --template ${hf "chat_template.jinja" "sha256-U6kDXzJVlFcEtYV2V8+wDBFlCQwGQcT3gqDL8mjMFtw="} \
+        --out $out
+    '';
 
   fhs = pkgs.buildFHSEnv {
     name = "strata-fhs";
@@ -300,17 +338,101 @@ let
         min_p = 0.05;
       };
     };
+
+    # ISTA-DASLab's Inkling-2-Mini GSQ-RCO IQ3_S (3.5 bpw, 11.4 GB), served by the separate
+    # strata-inkling engine rather than the Qwen one: one GGUF with the token embedding inside, no
+    # pack or expert profile, the Vision shard for pictures and the DFlash 2 drafter
+    # (dflash2.safetensors beside the model, which is how Strata finds it). Layer-split over both
+    # cards; the server adds --gpus and --layer-split from the config's gpu list.
+    strata-inkling = {
+      inkling = true;
+      description = "Strata server (Inkling-2-Mini GSQ-RCO IQ3_S)";
+      routerName = "inkling-2-mini-iq3s";
+      portOffset = 12;
+      modelName = "inkling-2-mini-gsq-rco-iq3_s";
+      models = "${home}/models/inkling-2-mini-gsq-iq3s";
+      native = "${home}/models/inkling-2-mini-gsq-iq3s/Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf";
+      vision = "${home}/models/inkling-2-mini-gsq-iq3s/Inkling-2-Mini-Vision-v2.strata";
+      # Fetched on first start (see fetchModels), at the commits and hashes Strata 0.2.23 pins.
+      downloads = [
+        {
+          name = "Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf";
+          url = "https://huggingface.co/ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF/resolve/357051619a8805c032e58a9976cea9bddb0832cd/Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf";
+          sha256 = "8a3515374c3cd9b65a1677b17e805bb1e32df8e98756e5f0d2fe1837d62aa4cb";
+        }
+        {
+          name = "Inkling-2-Mini-Vision-v2.strata";
+          url = "https://huggingface.co/strata-engine/Inkling-2-Mini-Strata/resolve/5623ceb47d7a01db827460ce1c23e7818a75661b/Inkling-2-Mini-Vision-v2.strata";
+          sha256 = "34a176505276729b58744fc9ee40a5005bbff9a590d8e1f7dbe82baf33ef07d5";
+        }
+        {
+          name = "dflash2.safetensors";
+          url = "https://huggingface.co/strata-engine/Inkling-2-Mini-DFlash2/resolve/04ecd36faef74e696f0a7b6b3c119264442a6234/Inkling-2-Mini-DFlash2-mix.safetensors";
+          sha256 = "cf7dbb08560dfd99544af0cdbab2915406fc571f516b19aff0fe113b9458d387";
+        }
+      ];
+    };
   };
+
+  # Downloads a variant's missing weight files into its models folder. A file is written as
+  # <name>.part and moved into place only once its SHA-256 matches, so a file that exists is a
+  # verified one and is skipped; an interrupted download resumes.
+  fetchModels =
+    unit: v:
+    pkgs.writeShellScript "${unit}-fetch" ''
+      set -eu
+      export PATH=${
+        lib.makeBinPath [
+          pkgs.coreutils
+          pkgs.curl
+        ]
+      }
+      mkdir -p ${lib.escapeShellArg v.models}
+      cd ${lib.escapeShellArg v.models}
+      ${lib.concatMapStringsSep "\n" (d: ''
+        if [ ! -e ${lib.escapeShellArg d.name} ]; then
+          echo "downloading ${d.name}"
+          curl -fL --retry 5 -C - -o ${lib.escapeShellArg d.name}.part ${lib.escapeShellArg d.url}
+          echo "${d.sha256}  ${d.name}.part" | sha256sum -c -
+          mv ${lib.escapeShellArg d.name}.part ${lib.escapeShellArg d.name}
+        fi
+      '') v.downloads}
+    '';
 
   mkVariant =
     unit: v:
     let
+      isInkling = v.inkling or false;
+
       # The two-shard IQ sets name `files`; the Gyro quants give the single file as `native`.
       native = v.native or "${v.models}/${v.files}-00001-of-00002.gguf";
-      ple = v.pleGguf or (if v.pleShard then "${v.models}/${v.files}-00002-of-00002.gguf" else null);
+      ple =
+        v.pleGguf or (
+          if isInkling then
+            null
+          else if v.pleShard then
+            "${v.models}/${v.files}-00002-of-00002.gguf"
+          else
+            null
+        );
+
+      # What `strata setup` writes for an Inkling-2-Mini GGUF: the file, the context and the Vision
+      # shard. Strata picks the picture reader itself (the 0.1.70 engine has no --vision-reader).
+      # Placement, GPU selection and the drafter are added by the server from the config below
+      # (drafting, gpu, layer_split).
+      inklingArgs = [
+        "--native"
+        native
+        "--max-context"
+        (toString cfg.contextSize)
+      ]
+      ++ lib.optionals cfg.vision [
+        "--vision"
+        v.vision
+      ];
 
       # Engine arguments as the tuned `strata launch` preset ran them (int8 KV).
-      engineArgs = [
+      qwenArgs = [
         "--pack"
         v.pack
         "--native"
@@ -345,6 +467,8 @@ let
       ]
       ++ lib.optional cfg.vision "--vision";
 
+      engineArgs = if isInkling then inklingArgs else qwenArgs;
+
       # The picture reader (llama.cpp mtmd + the model's mmproj) runs on the CPU: the cards are
       # under 24 GB, where Strata's own rule picks the CPU reader too. Its program ships in the
       # engine component, whose folder name carries the engine version, so the start script adds
@@ -360,10 +484,10 @@ let
       launchConfig = pkgs.writeText "${unit}-launch.json" (
         builtins.toJSON (
           {
-            exe = "component:strata-engine";
+            exe = if isInkling then "component:strata-inkling" else "component:strata-engine";
             args = engineArgs;
             cwd = cfg.terminalPath;
-            tokenizer = "${v.pack}/tokenizer";
+            tokenizer = if isInkling then "${inklingTokenizer}" else "${v.pack}/tokenizer";
             model_name = v.modelName;
             log = "${home}/.local/state/strata/launch/${unit}.engine.log";
             lib_dirs = [ ];
@@ -381,7 +505,14 @@ let
             host = "127.0.0.1";
             open_browser = false;
           }
-          // lib.optionalAttrs cfg.vision { vision = visionSection; }
+          // lib.optionalAttrs (cfg.vision && !isInkling) { vision = visionSection; }
+          // lib.optionalAttrs isInkling {
+            arch = "inkling2_loop";
+            # DFlash 2 from dflash2.safetensors beside the model; the engine leaves it out by itself
+            # where loading it would push part of the model off the card.
+            drafting = "dflash2";
+            parallel = 1;
+          }
           // lib.optionalAttrs (v ? sampling) { inherit (v) sampling; }
         )
       );
@@ -390,7 +521,7 @@ let
         set -eu
         cd ${lib.escapeShellArg cfg.terminalPath}
         config=${launchConfig}
-        ${lib.optionalString cfg.vision ''
+        ${lib.optionalString (cfg.vision && !isInkling) ''
           # Add the picture reader's program, from the engine component.
           config="$RUNTIME_DIRECTORY/launch.json"
           ${lib.getExe pkgs.jq} --arg exe ${engine}/strata-vision '.vision.exe = $exe' ${launchConfig} > "$config"
@@ -415,7 +546,10 @@ let
         serviceConfig = {
           User = llm.user;
           RuntimeDirectory = unit;
-          ExecStartPre = "${localLLM.waitGpuFree}";
+          ExecStartPre = [
+            "${localLLM.waitGpuFree}"
+          ]
+          ++ lib.optional (v ? downloads) "${fetchModels unit v}";
           ExecStart = "${fhs}/bin/strata-fhs ${start}";
           # The engine took ~16 minutes to become ready on the first start.
           TimeoutStartSec = "30min";
@@ -436,6 +570,7 @@ let
       strata-orca-coder = cfg.orcaCoder.enable;
       strata-gyro-m = cfg.gyroM.enable;
       strata-gyro-coder = cfg.gyroCoder.enable;
+      strata-inkling = cfg.inkling.enable;
     }
     .${unit}
   ) variants;
@@ -494,12 +629,21 @@ in
       pack's `--load-check` (native_expert_parity) before relying on it
     '';
 
+    inkling.enable = lib.mkEnableOption ''
+      ISTA-DASLab's Inkling-2-Mini GSQ-RCO IQ3_S (26B looped MoE, 3.5 bits per weight, 1M-token
+      context) on Strata's separate Inkling engine, listed by the router as `inkling-2-mini-iq3s`.
+      Its GGUF, the Vision shard (Inkling-2-Mini-Vision-v2.strata) and the DFlash 2 drafter
+      (dflash2.safetensors) are downloaded on first start into ~/models/inkling-2-mini-gsq-iq3s;
+      there is no pack to build
+    '';
+
     vision = lib.mkOption {
       type = lib.types.bool;
       default = true;
       description = ''
         Let the model read images: the mmproj file (mmproj-Qwen3.8-Flash-Next-BF16.gguf, 0.9 GB,
-        next to the model files) and a CPU picture reader, about 0.9 GB of RAM.
+        next to the model files) and a CPU picture reader, about 0.9 GB of RAM. Inkling-2-Mini
+        reads pictures with Strata's Vision shard instead (0.64 GB, also on the CPU).
       '';
     };
 
