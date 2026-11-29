@@ -81,6 +81,7 @@ let
       --kv-dtype ${cfg.inkling.kvDtype} --max-context ${toString cfg.inkling.contextSize} \
       --spec dflash2 --draft-tokens 7 --draft-min-p 0.7 \
       ${lib.optionalString cfg.inkling.vision "--vision --vision-residency overlay --vision-max-merged 512"} \
+      ${lib.optionalString cfg.inkling.requestLog "--request-log-jsonl ${localLLM.logDir}/inkling.requests.jsonl"} \
       ${lib.escapeShellArgs cfg.inkling.extraArgs}
   '';
 in
@@ -120,6 +121,17 @@ in
         '';
       };
 
+      requestLog = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = ''
+          NInfer's structured request log, into
+          `bundles.local_LLM.logDir/inkling.requests.jsonl`: full-precision token, cache,
+          drafter and planner records per request, in one file that is never rotated. It holds
+          no generated text (the router recorder keeps that) and never an API key.
+        '';
+      };
+
       extraArgs = lib.mkOption {
         type = lib.types.listOf lib.types.str;
         default = [ ];
@@ -149,7 +161,8 @@ in
         ExecStartPre = [
           "${localLLM.waitGpuFree}"
           "${fetchModel}"
-        ];
+        ]
+        ++ lib.optional cfg.inkling.requestLog "${localLLM.makeLogDir}";
         ExecStart = "${fhs}/bin/ninfer-fhs ${start}";
         TimeoutStartSec = localLLM.startTimeoutSec;
         TimeoutStopSec = "60s";

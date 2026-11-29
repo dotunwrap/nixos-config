@@ -15,6 +15,21 @@ let
   # they stay on loopback; without it the unit is the public server.
   bindHost = if cfg.router.enable then "127.0.0.1" else cfg.host;
 
+  # With the recorder on it owns the public port and the router moves behind it on loopback,
+  # so the port clients use never changes and every request passes the recorder.
+  routerPort = if cfg.router.record.enable then cfg.port + cfg.router.portOffset else cfg.port;
+  routerHost = if cfg.router.record.enable then "127.0.0.1" else cfg.host;
+
+  # The recorder and ninfer's request log refuse to start when their log directory is missing.
+  makeLogDir = pkgs.writeShellScript "local-llm-log-dir" ''
+    ${pkgs.coreutils}/bin/install -d -m 0700 ${cfg.logDir}
+  '';
+
+  llmLogs = pkgs.writeShellScriptBin "llm-logs" ''
+    export PATH=${pkgs.jq}/bin:$PATH
+    exec bash ${./llm-logs.sh} ${cfg.logDir} "$@"
+  '';
+
   # vLLM profiles free VRAM once, at startup. Switching models stops one unit and starts another
   # while the first is still releasing its memory, and a start in that window sizes a KV pool
   # about 40% too small without any error. So each unit waits until every card is nearly empty
@@ -134,11 +149,46 @@ in
       '';
     };
 
-    router.enable = lib.mkEnableOption ''
-      a llama-swap router (`local-llm-router.service`) on `port` that lists every enabled model
-      and swaps the GPUs to whichever one a request names. The units then listen on port+1 and up,
-      and the router starts at boot instead of them
-    '';
+    logDir = lib.mkOption {
+      type = lib.types.path;
+      default = "/home/${cfg.user}/.local/state/llm-logs";
+      description = ''
+        Where the request log goes: one requests-YYYY-MM-DD.jsonl per local day, kept as is,
+        mode 0700, owned by the service user.
+      '';
+    };
+
+    router = {
+      enable = lib.mkEnableOption ''
+        a llama-swap router that lists every enabled model and swaps the GPUs to whichever one
+        a request names. The units then listen on port+1 and up, and the router starts at boot
+        instead of them: on `port`, or on `port + router.portOffset` when the recorder is on
+      '';
+
+      portOffset = lib.mkOption {
+        type = lib.types.ints.positive;
+        default = 100;
+        description = "Port the router moves to while the recorder owns `port`. Must differ from every unit's portOffset.";
+      };
+
+      record.enable = lib.mkEnableOption ''
+        a request recorder (`local-llm-recorder.service`) on `port` in front of the router: it
+        forwards every byte untouched and appends one JSONL record per request, carrying the
+        prompt it was given, the text and tool calls it produced, token counts, time to first
+        token and total time. No server here writes conversation text, so this is the only place
+        a request can be reviewed later
+      '';
+
+      record.requests = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = ''
+          Whether a record also carries the request's own messages, base64 images replaced by
+          their byte count. An agent resends its whole conversation every turn, so these bodies
+          grow with the square of a session: off means answers and numbers only
+        '';
+      };
+    };
 
     units = lib.mkOption {
       internal = true;
@@ -194,13 +244,17 @@ in
         inherit
           portFor
           bindHost
+          makeLogDir
           waitGpuFree
           startTimeoutSec
           ;
+        inherit (cfg) logDir;
       };
     }
 
     (lib.mkIf cfg.enable {
+      environment.systemPackages = [ llmLogs ];
+
       # The router keys models by routerName, so two enabled units sharing one would silently
       # drop all but one of them.
       assertions = [
@@ -260,7 +314,7 @@ in
         after = [ "network.target" ];
         serviceConfig = {
           User = cfg.user;
-          ExecStart = "${lib.getExe pkgs.llama-swap} --config ${routerConfig} --listen ${cfg.host}:${toString cfg.port}";
+          ExecStart = "${lib.getExe pkgs.llama-swap} --config ${routerConfig} --listen ${routerHost}:${toString routerPort}";
           Restart = "on-failure";
           RestartSec = "10s";
         };
@@ -279,6 +333,29 @@ in
             }
           });
         '';
+      };
+    })
+
+    (lib.mkIf (cfg.enable && cfg.router.enable && cfg.router.record.enable) {
+      systemd.services.local-llm-recorder = {
+        description = "Request recorder for the local LLM router: prompts, replies, tokens, timings";
+        wantedBy = lib.optional cfg.autostart "multi-user.target";
+        after = [ "network.target" ];
+        before = [ "local-llm-router.service" ];
+        serviceConfig = {
+          User = cfg.user;
+          ExecStartPre = "${makeLogDir}";
+          ExecStart = lib.concatStringsSep " " [
+            "${pkgs.python3}/bin/python3"
+            "${./request-recorder.py}"
+            "--listen ${cfg.host}:${toString cfg.port}"
+            "--upstream 127.0.0.1:${toString routerPort}"
+            "--log-dir ${lib.escapeShellArg cfg.logDir}"
+            (if cfg.router.record.requests then "--request-bodies" else "--no-request-bodies")
+          ];
+          Restart = "on-failure";
+          RestartSec = "10s";
+        };
       };
     })
   ];
