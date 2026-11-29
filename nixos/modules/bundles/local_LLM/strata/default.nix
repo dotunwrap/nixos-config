@@ -420,6 +420,15 @@ let
         environment = {
           HOME = home;
           STRATA_COMPONENTS_DIR = "${components}";
+        }
+        // lib.optionalAttrs llm.router.enable {
+          # The unit listens on loopback behind the router, which forwards the client's Host header
+          # (`dosei:18020`). Strata's DNS-rebinding check rejects any Host that isn't loopback unless
+          # it is listed here.
+          STRATA_ALLOWED_HOSTS = lib.concatStringsSep "," [
+            config.networking.hostName
+            "${config.networking.hostName}:${toString llm.port}"
+          ];
         };
         serviceConfig = {
           User = llm.user;
