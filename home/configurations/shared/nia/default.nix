@@ -55,6 +55,11 @@ in
         };
       };
     };
+    antigravity = {
+      enable = true;
+      # nixpkgs renamed `antigravity` to `antigravity-ide`; HM's default still uses the old name.
+      package = pkgs.antigravity-ide;
+    };
     betaflight-configurator.enable = true;
     chromium = {
       # A chromium browser is required for betaflight to function properly
