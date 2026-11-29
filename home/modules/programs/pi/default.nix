@@ -41,14 +41,11 @@ let
 
   # Guardrail extensions are loaded by the wrapper with -e, from the read-only store, so Pi
   # cannot unload them by editing settings.json (settings cannot disable an -e extension, and
-  # removing the harness package or its filter leaves them loaded). They are filtered out of the
-  # package so they do not load twice.
+  # removing the harness package or its filter leaves them loaded). They are also excluded from the
+  # harness package (programs.pi.harness.excludedExtensions) so they do not load twice.
   lockedArgs = lib.concatMapStringsSep " " (
     e: "-e ${lib.escapeShellArg "${harnessDir}/extensions/${e}.ts"}"
   ) cfg.lockedHarnessExtensions;
-  filteredHarnessExtensions = lib.unique (
-    cfg.excludedHarnessExtensions ++ cfg.lockedHarnessExtensions
-  );
 
   sandboxedPi = pkgs.writeShellApplication {
     name = "pi";
@@ -141,21 +138,6 @@ in
       '';
     };
 
-    excludedHarnessExtensions = lib.mkOption {
-      type = lib.types.listOf lib.types.str;
-      default = [ ];
-      example = [
-        "permission-gate"
-        "protected-paths"
-      ];
-      description = ''
-        Extensions from pi-harness-config (files in its `extensions/` directory, without `.ts`) that
-        Pi should not load. Pi's package filter is used, so the extensions stay in the store but
-        are never loaded. With a non-empty list this module writes the harness's settings.json entry
-        itself (as an object with an extension filter) instead of the harness's own module.
-      '';
-    };
-
     lockedHarnessExtensions = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
@@ -205,9 +187,13 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    # Adds pi-harness-config's store path to settings.json (see its Home Manager module), unless
-    # extensions are excluded; then piHarnessPackage below writes the filtered entry instead.
-    programs.pi.harness.enable = filteredHarnessExtensions == [ ];
+    # Adds pi-harness-config's store path to settings.json (see its Home Manager module). Extension
+    # management (which extensions load) is the harness's own option, programs.pi.harness
+    # .excludedExtensions; the guardrails locked here are excluded from it so they load only once.
+    programs.pi.harness = {
+      enable = true;
+      excludedExtensions = cfg.lockedHarnessExtensions;
+    };
 
     home = {
       activation = {
@@ -259,28 +245,6 @@ in
             rm -f "$tmp"
           fi
         '';
-
-        # Same merge as the harness module's piHarnessPackage, but the entry is an object whose
-        # `extensions` filter drops the excluded extensions. Any older string, git: or npm: entry for
-        # the harness (or pi-web-access, which the store path provides) is replaced.
-        piHarnessPackage = lib.mkIf (filteredHarnessExtensions != [ ]) (
-          lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-            settings="$HOME/.pi/agent/settings.json"
-            run mkdir -p "$(dirname "$settings")"
-            [ -s "$settings" ] || echo '{}' > "$settings"
-            tmp="$(mktemp)"
-            ${lib.getExe pkgs.jq} \
-              --arg pkg ${lib.escapeShellArg "${config.programs.pi.harness.package}"} \
-              --argjson excluded ${
-                lib.escapeShellArg (builtins.toJSON (map (e: "!extensions/${e}.ts") filteredHarnessExtensions))
-              } \
-              'def src: if type == "string" then . else (.source // "") end;
-               .packages = (((.packages // []) | map(select(src | test("pi-harness-config|pi-web-access") | not)))
-                 + [{source: $pkg, extensions: $excluded}])' \
-              "$settings" > "$tmp" && run install -m 644 "$tmp" "$settings"
-            rm -f "$tmp"
-          ''
-        );
 
         # Pi's settings.json is Pi-owned (it also holds model and thinking choices), so merge
         # instead of replacing the file: set the defaults and router URL, and drop stale package
