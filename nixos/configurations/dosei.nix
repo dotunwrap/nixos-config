@@ -5,6 +5,13 @@ _:
   ...
 }:
 
+let
+  # Qwen Sharp chat template, pinned to a commit of the upstream repo.
+  sharpChatTemplate = pkgs.fetchurl {
+    url = "https://huggingface.co/peculiar-ragdoll/Qwen-Sharp-Chat-Templates/resolve/6a78b888557f8c9987f51bca98d02d8f69682044/chat_template.jinja";
+    hash = "sha256-zf85+ya2DckPqikucmZVxrIfYttJeEbgLkxLurlCqEo=";
+  };
+in
 {
   activeBundles = [
     "base"
@@ -68,9 +75,9 @@ _:
         # the tensor-parallel flag is repeated. The JSON must have no spaces: the launcher word-splits
         # EXTRA_ARGS. vLLM profiles the encoder at the largest accepted request, so a higher count
         # shrinks the KV pool. --chat-template replaces the model directory's template with the Qwen
-        # Sharp one (froggeric v22.4 plus a terseness prompt, off per request with
-        # chat_template_kwargs {"terse": false}); the file lives in the HyperQwen checkout.
-        EXTRA_ARGS = "--tensor-parallel-size ${toString config.bundles.local_LLM.hyperqwen.tensorParallelSize} --limit-mm-per-prompt {\"image\":{\"count\":8}} --chat-template ${config.bundles.local_LLM.hyperqwen.repoPath}/templates/sharp/chat_template.jinja";
+        # Sharp one (peculiar-ragdoll/Qwen-Sharp-Chat-Templates v22.5.0, froggeric's plus a terseness
+        # prompt, off per request with chat_template_kwargs {"terse": false}), fetched and pinned here.
+        EXTRA_ARGS = "--tensor-parallel-size ${toString config.bundles.local_LLM.hyperqwen.tensorParallelSize} --limit-mm-per-prompt {\"image\":{\"count\":8}} --chat-template ${sharpChatTemplate}";
       };
     };
   };
