@@ -58,6 +58,18 @@ let
       pkgs.git
     ];
     text = ''
+      # --allow-nix-changes is this wrapper's own flag (same as PI_SANDBOX_ALLOW_NIX_CHANGES=1);
+      # it is removed before the remaining arguments reach Pi.
+      pi_args=()
+      for arg in "$@"; do
+        if [ "$arg" = --allow-nix-changes ]; then
+          PI_SANDBOX_ALLOW_NIX_CHANGES=1
+        else
+          pi_args+=("$arg")
+        fi
+      done
+      set -- "''${pi_args[@]}"
+
       if [ -n "''${PI_NO_SANDBOX:-}" ]; then
         exec ${lib.getExe pkgs.pi-coding-agent} ${lockedArgs} "$@"
       fi
@@ -185,7 +197,7 @@ in
         example = [ "/etc/nixos" ];
         description = ''
           Paths bound read-only into the sandbox, and read-write only for a launch with
-          `PI_SANDBOX_ALLOW_NIX_CHANGES=1` set (e.g. `PI_SANDBOX_ALLOW_NIX_CHANGES=1 pi`). Skipped when missing; `$HOME`
+          `PI_SANDBOX_ALLOW_NIX_CHANGES=1` set (e.g. `PI_SANDBOX_ALLOW_NIX_CHANGES=1 pi`) or with `pi --allow-nix-changes`. Skipped when missing; `$HOME`
           expands. A git repo's .git/hooks and .git/config stay read-only either way.
         '';
       };
