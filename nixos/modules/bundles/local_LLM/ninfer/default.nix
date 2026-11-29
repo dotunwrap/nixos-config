@@ -76,7 +76,7 @@ let
     cd ${ninfer}
     exec ./ninfer-serve ${inkling.models}/${inkling.file} \
       --model-id ${inkling.modelId} \
-      --host ${llm.host} --port ${toString (localLLM.portFor 13)} \
+      --host ${localLLM.bindHost} --port ${toString (localLLM.portFor 13)} \
       --devices 0 \
       --kv-dtype ${cfg.inkling.kvDtype} --max-context ${toString cfg.inkling.contextSize} \
       --spec dflash2 --draft-tokens 7 --draft-min-p 0.7 \
@@ -92,8 +92,7 @@ in
       enable = lib.mkEnableOption ''
         Inkling-2-Mini GSQ-RCO IQ3_S on NInfer, as `inkling-2-mini-iq3s`. It runs on GPU 0
         (the 16 GB card) alone with every expert resident and DFlash 2 drafting: about 140-165
-        tok/s on long prompts and 210-280 on code, with prefill near 2,900-3,300 tok/s. Strata's
-        engine serves the same model under that name too (`strata.inkling`), so enable only one
+        tok/s on long prompts and 210-280 on code, with prefill near 2,900-3,300 tok/s
       '';
 
       contextSize = lib.mkOption {
@@ -131,8 +130,11 @@ in
 
   config = lib.mkIf (llm.enable && cfg.enable && cfg.inkling.enable) {
     bundles.local_LLM.units.ninfer-inkling = {
-      # Same name Strata's unit uses (and Pi lists): enable only one of the two.
+      # The name Pi lists it under.
       routerName = "inkling-2-mini-iq3s";
+      # Its template takes a thinking-effort number, which the NInfer server fills from the
+      # request's reasoning_effort.
+      thinkingFormat = null;
       portOffset = 13;
       useModelName = inkling.modelId;
       inherit (cfg.inkling) contextSize vision;
@@ -149,7 +151,7 @@ in
           "${fetchModel}"
         ];
         ExecStart = "${fhs}/bin/ninfer-fhs ${start}";
-        TimeoutStartSec = "30min";
+        TimeoutStartSec = localLLM.startTimeoutSec;
         TimeoutStopSec = "60s";
         Restart = "on-failure";
         RestartSec = "60s";

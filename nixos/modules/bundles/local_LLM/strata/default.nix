@@ -85,7 +85,7 @@ let
   # Setup's Gyro config: the MTP draft head with Strata's IQ3_XXS settings.
   gyroDraft = [
     "--mtp"
-    "/home/nia/mtp/rt"
+    "${home}/mtp/rt"
     "--spec"
     "4"
     "--spec-min-p"
@@ -163,7 +163,7 @@ let
       # T (T >= 2). Measured 94 tok/s at 77% acceptance, against about 65 tok/s with prompt lookup.
       draft = [
         "--mtp"
-        "/home/nia/mtp/rt"
+        "${home}/mtp/rt"
         "--spec"
         "3"
         "--spec-min-p"
@@ -196,7 +196,7 @@ let
       ];
       draft = [
         "--mtp"
-        "/home/nia/mtp/rt"
+        "${home}/mtp/rt"
         "--spec"
         "3"
         "--spec-min-p"
@@ -227,7 +227,7 @@ let
       # the setup-written IQ3_XXS config.
       draft = [
         "--mtp"
-        "/home/nia/mtp/rt"
+        "${home}/mtp/rt"
         "--spec"
         "4"
         "--spec-min-p"
@@ -254,7 +254,7 @@ let
       extra = [ ];
       draft = [
         "--mtp"
-        "/home/nia/mtp/rt"
+        "${home}/mtp/rt"
         "--spec"
         "4"
         "--spec-min-p"
@@ -310,31 +310,6 @@ let
     };
 
   };
-
-  # Downloads a variant's missing weight files into its models folder. A file is written as
-  # <name>.part and moved into place only once its SHA-256 matches, so a file that exists is a
-  # verified one and is skipped; an interrupted download resumes.
-  fetchModels =
-    unit: v:
-    pkgs.writeShellScript "${unit}-fetch" ''
-      set -eu
-      export PATH=${
-        lib.makeBinPath [
-          pkgs.coreutils
-          pkgs.curl
-        ]
-      }
-      mkdir -p ${lib.escapeShellArg v.models}
-      cd ${lib.escapeShellArg v.models}
-      ${lib.concatMapStringsSep "\n" (d: ''
-        if [ ! -e ${lib.escapeShellArg d.name} ]; then
-          echo "downloading ${d.name}"
-          curl -fL --retry 5 -C - -o ${lib.escapeShellArg d.name}.part ${lib.escapeShellArg d.url}
-          echo "${d.sha256}  ${d.name}.part" | sha256sum -c -
-          mv ${lib.escapeShellArg d.name}.part ${lib.escapeShellArg d.name}
-        fi
-      '') v.downloads}
-    '';
 
   mkVariant =
     unit: v:
@@ -430,7 +405,7 @@ let
           ${lib.getExe pkgs.jq} --arg exe ${engine}/strata-vision '.vision.exe = $exe' ${launchConfig} > "$config"
         ''}
         exec python/bin/python3.12 -m serve.server --engine strata \
-          --config "$config" --host ${llm.host} --port ${toString (localLLM.portFor v.portOffset)} \
+          --config "$config" --host ${localLLM.bindHost} --port ${toString (localLLM.portFor v.portOffset)} \
           --ready-file "$RUNTIME_DIRECTORY/ready.json" --shutdown-timeout 30.0
       '';
     in
@@ -449,13 +424,10 @@ let
         serviceConfig = {
           User = llm.user;
           RuntimeDirectory = unit;
-          ExecStartPre = [
-            "${localLLM.waitGpuFree}"
-          ]
-          ++ lib.optional (v ? downloads) "${fetchModels unit v}";
+          ExecStartPre = [ "${localLLM.waitGpuFree}" ];
           ExecStart = "${fhs}/bin/strata-fhs ${start}";
           # The engine took ~16 minutes to become ready on the first start.
-          TimeoutStartSec = "30min";
+          TimeoutStartSec = localLLM.startTimeoutSec;
           TimeoutStopSec = "60s";
           Restart = "on-failure";
           RestartSec = "60s";
