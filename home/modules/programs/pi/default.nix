@@ -87,6 +87,17 @@ in
           fi
         '';
 
+        # Pi pulls models only from the llama-swap router: a `llama.cpp` login in auth.json would
+        # add a second provider, so drop it. (settings.json also scopes enabledModels to the router.)
+        piOnlyLlamaSwapAuth = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+          auth="$HOME/.pi/agent/auth.json"
+          if [ -s "$auth" ] && ${lib.getExe pkgs.jq} -e 'has("llama.cpp")' "$auth" >/dev/null 2>&1; then
+            tmp="$(mktemp)"
+            ${lib.getExe pkgs.jq} 'del(.["llama.cpp"])' "$auth" > "$tmp" && run install -m 600 "$tmp" "$auth"
+            rm -f "$tmp"
+          fi
+        '';
+
         # Pi's settings.json is Pi-owned (it also holds model and thinking choices), so merge
         # instead of replacing the file: set the defaults and router URL, and drop stale package
         # entries (named apart from the harness module's own piHarnessPackage).
@@ -102,6 +113,7 @@ in
             'def id: if type == "string" then sub("@[^@/]*$"; "") else . end;
              (if .defaultProvider == "llama.cpp" then del(.defaultProvider, .defaultModel) else . end) |
              (if .defaultProvider == "local-llm" then del(.defaultProvider, .defaultModel) else . end) |
+             .enabledModels = ["llama-swap/*"] |
              .defaultProvider //= "llama-swap" | .defaultModel //= $model |
              (if $url != "" then .["llama-swap"].url = $url else . end) |
              .packages = ((.packages // []) | map(select(
