@@ -11,6 +11,10 @@ let
   # With the router on, it owns the public port and each unit sits on port + its offset.
   portFor = offset: if cfg.router.enable then cfg.port + offset else cfg.port;
 
+  # Behind the router the units are reachable only through it (it swaps the GPUs between them), so
+  # they stay on loopback; without it the unit is the public server.
+  bindHost = if cfg.router.enable then "127.0.0.1" else cfg.host;
+
   # vLLM profiles free VRAM once, at startup. Switching models stops one unit and starts another
   # while the first is still releasing its memory, and a start in that window sizes a KV pool
   # about 40% too small without any error. So each unit waits until every card is nearly empty
@@ -26,6 +30,12 @@ let
     done
     echo "local-llm: GPU memory still in use after 120s, starting anyway" >&2
   '';
+
+  # How long a unit may take to become ready (TimeoutStartSec): a cold start compiles kernels,
+  # captures CUDA graphs or loads a whole model. Every backend uses this, and the router waits a
+  # little longer so a slow load is ended by systemd, not by the router stopping a unit that is
+  # still loading.
+  startTimeoutSec = 30 * 60;
 
   unitNames = lib.attrNames cfg.units;
   othersOf = unit: map (u: "${u}.service") (lib.remove unit unitNames);
@@ -48,8 +58,7 @@ let
     '';
 
   routerConfig = (pkgs.formats.yaml { }).generate "local-llm-router.yaml" {
-    # A cold start compiles kernels, captures CUDA graphs or loads a whole model: minutes.
-    healthCheckTimeout = 1500;
+    healthCheckTimeout = startTimeoutSec + 60;
     # While a backend starts, stream status into the response's reasoning_content so clients like
     # Pi show progress instead of waiting silently. Streaming requests only.
     sendLoadingState = true;
@@ -68,6 +77,12 @@ let
           tools = true;
           context = u.contextSize;
         };
+        # Appears as `meta.llamaswap` in /v1/models. Every unit serves a reasoning model, which
+        # clients would otherwise guess from the name.
+        metadata = {
+          reasoning = true;
+        }
+        // lib.optionalAttrs (u.thinkingFormat != null) { inherit (u) thinkingFormat; };
         # Stays loaded until another model is requested.
         ttl = 0;
       }
@@ -157,6 +172,15 @@ in
               default = false;
               description = "Whether this unit starts at boot when there is no router.";
             };
+            thinkingFormat = lib.mkOption {
+              type = lib.types.nullOr lib.types.str;
+              default = "qwen-chat-template";
+              description = ''
+                How clients switch thinking for this model, advertised in /v1/models (Pi reads it).
+                The Qwen models take enable_thinking through the chat template, which a client
+                can't tell from the URL. Null for a model that needs no such override.
+              '';
+            };
           };
         }
       );
@@ -165,7 +189,16 @@ in
 
   config = lib.mkMerge [
     # What the backends need from this layer.
-    { _module.args.localLLM = { inherit portFor waitGpuFree; }; }
+    {
+      _module.args.localLLM = {
+        inherit
+          portFor
+          bindHost
+          waitGpuFree
+          startTimeoutSec
+          ;
+      };
+    }
 
     (lib.mkIf cfg.enable {
       # The router keys models by routerName, so two enabled units sharing one would silently
@@ -178,6 +211,15 @@ in
             in
             lib.length names == lib.length (lib.unique names);
           message = "bundles.local_LLM: enabled units share a routerName; enable only one backend per model.";
+        }
+        {
+          # Two units on one port would start fine and the router would reach whichever bound first.
+          assertion =
+            let
+              offsets = lib.mapAttrsToList (_: u: u.portOffset) cfg.units;
+            in
+            lib.length offsets == lib.length (lib.unique offsets);
+          message = "bundles.local_LLM: enabled units share a portOffset.";
         }
       ];
 

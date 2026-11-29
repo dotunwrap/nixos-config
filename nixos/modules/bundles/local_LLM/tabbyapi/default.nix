@@ -293,7 +293,7 @@ in
         ExecStopPost = lib.optional (cfg.hugePages != null) "+${releaseHuge}";
         ExecStart = "${fhs}/bin/tabbyapi-fhs ${start}";
         # The port opens only after the model has loaded, and the n-gram table is read from disk.
-        TimeoutStartSec = "30min";
+        TimeoutStartSec = localLLM.startTimeoutSec;
         TimeoutStopSec = "60s";
         Restart = "on-failure";
         RestartSec = "60s";

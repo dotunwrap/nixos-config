@@ -103,7 +103,7 @@ let
       environment = {
         HOME = "/home/${llm.user}";
         TMPDIR = "/var/tmp/hyperqwen";
-        HOST = llm.host;
+        HOST = localLLM.bindHost;
         PORT = toString port;
         SPEC = cfg.speculation;
         CTX = cfg.contextMode;
@@ -136,7 +136,7 @@ let
         ExecStartPre = "${localLLM.waitGpuFree}";
         ExecStart = "${fhs}/bin/hyperqwen-fhs ${start}";
         # First start compiles kernels and captures CUDA graphs; a cold cache takes minutes.
-        TimeoutStartSec = "20min";
+        TimeoutStartSec = localLLM.startTimeoutSec;
         TimeoutStopSec = "60s";
         Restart = "on-failure";
         RestartSec = "60s";
@@ -156,7 +156,7 @@ in
 
     repoPath = lib.mkOption {
       type = lib.types.str;
-      default = "/home/nia/Projects/HyperQwen";
+      default = "/home/${llm.user}/Projects/HyperQwen";
       description = ''
         Checkout of syv-ai/HyperQwen with its venv and `models/`. Nix doesn't build these: run
         `hyperqwen-setup` once to create them, and again after a nixpkgs bump that changes the FHS
