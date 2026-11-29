@@ -15,8 +15,10 @@ let
   # Entries the harness already provides; dropped from settings.json so they do not load twice (a
   # duplicate makes every extension fail with "Tool ... conflicts"). Any pi-llama-swap entry is
   # dropped too, whichever package or store path it names: the harness registers that provider.
+  # Any other source for the harness itself (a git:, https: or ssh: URL, with or without a ref,
+  # which `pi install` writes) is dropped as well; only its Nix store path, added by the harness's
+  # Home Manager module, is kept.
   bundledPiPackages = [
-    "git:github.com/nyoshe/pi-harness-config"
     "npm:pi-web-access"
     "npm:pi-open-tui"
   ];
@@ -93,6 +95,7 @@ in
              .packages = ((.packages // []) | map(select(
                (id as $i | ($bundled | map(id) | index($i)) == null)
                and ((type == "string" and test("pi-llama-swap")) | not)
+               and ((type == "string" and test("pi-harness-config") and (startswith("/nix/store/") | not)) | not)
              )))' \
             "$settings" > "$tmp" && run install -m 644 "$tmp" "$settings"
           rm -f "$tmp"
