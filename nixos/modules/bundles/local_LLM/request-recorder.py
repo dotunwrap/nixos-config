@@ -79,11 +79,40 @@ class Reply:
         self.usage = None
         self.finish = None
         self.unparsed = None
+        self.has_output = False
+        self._in_loading_banner = False
+
+    def _note_reasoning(self, text):
+        if not text:
+            return
+        self.reasoning.append(text)
+        if self.has_output:
+            return
+        # llama-swap's sendLoadingState streams a banner framed by ━━━━━ into reasoning_content
+        # while the backend starts; ignore those chunks so ttft_ms measures the model, not the banner.
+        if not self._in_loading_banner and (
+            text.startswith("━━━━━\n") or "llama-swap loading model:" in text
+        ):
+            if text.count("━━━━━") < 2:
+                self._in_loading_banner = True
+            return
+        if self._in_loading_banner:
+            if "━━━━━" in text:
+                self._in_loading_banner = False
+            return
+        if text.strip():
+            self.has_output = True
 
     def add_delta(self, delta):
-        self.content.append(delta.get("content") or "")
-        self.reasoning.append(delta.get("reasoning_content") or delta.get("reasoning") or "")
+        content = delta.get("content") or ""
+        if content:
+            self.content.append(content)
+            self._in_loading_banner = False
+            self.has_output = True
+        self._note_reasoning(delta.get("reasoning_content") or delta.get("reasoning") or "")
         for position, call in enumerate(delta.get("tool_calls") or []):
+            self._in_loading_banner = False
+            self.has_output = True
             # Non-streamed messages carry no index: the position in the list is the call's slot.
             index = call.get("index")
             if index is None:
@@ -109,11 +138,19 @@ class Reply:
             self.finish = choice.get("finish_reason") or self.finish
         kind = chunk.get("type")
         if kind == "response.output_text.delta":
-            self.content.append(chunk.get("delta") or "")
+            text = chunk.get("delta") or ""
+            if text:
+                self.content.append(text)
+                self._in_loading_banner = False
+                self.has_output = True
         elif kind == "content_block_delta":
             delta = chunk.get("delta") or {}
-            self.content.append(delta.get("text") or "")
-            self.reasoning.append(delta.get("thinking") or "")
+            text = delta.get("text") or ""
+            if text:
+                self.content.append(text)
+                self._in_loading_banner = False
+                self.has_output = True
+            self._note_reasoning(delta.get("thinking") or "")
         elif kind == "message_start":
             message = chunk.get("message") or {}
             if message.get("usage"):
@@ -259,8 +296,7 @@ class Recorder(http.server.BaseHTTPRequestHandler):
                     line = response.readline()
                     if not line:
                         break
-                    if ttft_ms is None and line.startswith(b"data:"):
-                        ttft_ms = int((time.monotonic() - started) * 1000)
+                    chunk_at = time.monotonic()
                     self.wfile.write(line)
                     self.wfile.flush()
                     text = line.decode("utf-8", "replace")
@@ -268,6 +304,8 @@ class Recorder(http.server.BaseHTTPRequestHandler):
                         data = text[5:].strip()
                         if data and data != "[DONE]":
                             reply.feed(data)
+                            if ttft_ms is None and reply.has_output:
+                                ttft_ms = int((chunk_at - started) * 1000)
             else:
                 payload = response.read()
                 ttft_ms = int((time.monotonic() - started) * 1000)
