@@ -168,6 +168,19 @@ in
     { _module.args.localLLM = { inherit portFor waitGpuFree; }; }
 
     (lib.mkIf cfg.enable {
+      # The router keys models by routerName, so two enabled units sharing one would silently
+      # drop all but one of them.
+      assertions = [
+        {
+          assertion =
+            let
+              names = lib.mapAttrsToList (_: u: u.routerName) cfg.units;
+            in
+            lib.length names == lib.length (lib.unique names);
+          message = "bundles.local_LLM: enabled units share a routerName; enable only one backend per model.";
+        }
+      ];
+
       # One unit per model: they share the GPUs (and the port without the router), so each
       # conflicts with the others and starting one stops the rest.
       systemd.services = lib.mapAttrs (unit: u: {
