@@ -70,7 +70,7 @@ let
     "FN-125b-a6b-gyro-coder-l-tq3"
     "FN-125b-a6b-exl3-2.68bpw"
   ];
-  # Inkling-2-Mini is not a Qwen: its template takes a thinking-effort number, which the Strata
+  # Inkling-2-Mini is not a Qwen: its template takes a thinking-effort number, which the NInfer
   # server fills from the request's reasoning_effort, so it needs no thinkingFormat override.
   inklingModels = [ "inkling-2-mini-iq3s" ];
   modelOverrides =
