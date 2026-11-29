@@ -29,6 +29,68 @@ let
   # graphify (PyPI `graphifyy`) is installed with uv against Nix's Python, since uv's
   # own downloaded interpreters cannot run on NixOS. Pinned: bump only after review.
   graphifyVersion = "0.9.107";
+
+  # Pi runs inside bubblewrap: $HOME is an empty tmpfs with only what Pi needs bound back in, the
+  # project (the git toplevel of the working directory, else the directory itself) is the only
+  # writable path outside ~/.pi, and ~/.ssh, ~/.gnupg, browser profiles and the rest of $HOME are
+  # simply absent. The network is shared (llama-swap, web access, npm). Setuid binaries such as
+  # sudo cannot elevate (bwrap sets no_new_privs). The nix daemon socket stays reachable through
+  # /nix, which the harness's nix tool needs; it also means Pi can ask the daemon to build.
+  # PI_NO_SANDBOX=1 in the invoking shell runs Pi unsandboxed.
+  sandboxedPi = pkgs.writeShellApplication {
+    name = "pi";
+    runtimeInputs = [
+      pkgs.bubblewrap
+      pkgs.coreutils
+      pkgs.git
+    ];
+    text = ''
+      if [ -n "''${PI_NO_SANDBOX:-}" ]; then
+        exec ${lib.getExe pkgs.pi-coding-agent} "$@"
+      fi
+
+      cwd="$(pwd -P)"
+      root="$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null || true)"
+      root="''${root:-$cwd}"
+      if [ "$root" = "$HOME" ] || [ "$root" = / ]; then
+        echo "pi: refusing to sandbox with $root as the project; cd into a project directory (or set PI_NO_SANDBOX=1)" >&2
+        exit 1
+      fi
+
+      mkdir -p "$HOME/.pi"
+
+      args=(
+        --unshare-all --share-net --die-with-parent
+        --proc /proc --dev /dev --tmpfs /tmp
+        --ro-bind /nix /nix
+        --ro-bind /etc /etc
+        --ro-bind-try /run/current-system /run/current-system
+        --tmpfs "$HOME"
+        --symlink "$(readlink "$HOME/.nix-profile" || echo /nonexistent)" "$HOME/.nix-profile"
+        --ro-bind-try "$HOME/.local/state/nix" "$HOME/.local/state/nix"
+        --ro-bind-try "$HOME/.local/bin" "$HOME/.local/bin"
+        --ro-bind-try "$HOME/.local/share/uv" "$HOME/.local/share/uv"
+        --ro-bind-try "$HOME/.config/git" "$HOME/.config/git"
+        --ro-bind-try "$HOME/.gitconfig" "$HOME/.gitconfig"
+        --ro-bind-try "$HOME/.config/nix" "$HOME/.config/nix"
+        --bind-try "$HOME/.cache/nix" "$HOME/.cache/nix"
+        --bind-try "$HOME/.npm" "$HOME/.npm"
+        --bind "$HOME/.pi" "$HOME/.pi"
+        --bind "$root" "$root"
+        --ro-bind-try "$root/.git/hooks" "$root/.git/hooks"
+        --ro-bind-try "$root/.git/config" "$root/.git/config"
+        --chdir "$cwd"
+      )
+      ${lib.concatMapStringsSep "
+" (
+        p: ''args+=(--ro-bind-try "${p}" "${p}")''
+      ) cfg.sandbox.readOnlyPaths}
+      ${lib.concatMapStringsSep "
+" (p: ''args+=(--bind-try "${p}" "${p}")'') cfg.sandbox.readWritePaths}
+
+      exec bwrap "''${args[@]}" ${lib.getExe pkgs.pi-coding-agent} "$@"
+    '';
+  };
 in
 {
   options.programs.pi.llamaSwapUrl = lib.mkOption {
@@ -41,6 +103,30 @@ in
       pi-llama-swap registers the router's models as Pi's `llama-swap` provider, used as the
       default. Null leaves the section alone.
     '';
+  };
+
+  options.programs.pi.sandbox = {
+    enable = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Run `pi` inside a bubblewrap sandbox (see `sandboxedPi`): only the project directory and
+        ~/.pi are writable, and most of $HOME (SSH and GPG keys, browser profiles) is not visible.
+        Set `PI_NO_SANDBOX=1` to bypass it for one run.
+      '';
+    };
+    readOnlyPaths = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      example = [ "$HOME/Documents/reference" ];
+      description = "Extra paths bound read-only into the sandbox (skipped when missing; `$HOME` expands).";
+    };
+    readWritePaths = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      example = [ "$HOME/.cache/uv" ];
+      description = "Extra paths bound read-write into the sandbox (skipped when missing; `$HOME` expands).";
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -139,7 +225,7 @@ in
       };
 
       packages = [
-        pkgs.pi-coding-agent
+        (if cfg.sandbox.enable then sandboxedPi else pkgs.pi-coding-agent)
         pkgs.uv
       ];
 
