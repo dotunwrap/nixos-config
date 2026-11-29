@@ -67,8 +67,16 @@ let
       done
       set -- "''${pi_args[@]}"
 
+      # The guardrail -e flags go before the arguments, which hides Pi's subcommands (list,
+      # install, ...) from it: Pi would take "list" as a prompt. Subcommands load no extensions,
+      # so they get no flags.
+      locked=(${lockedArgs})
+      case "''${1:-}" in
+        install | remove | uninstall | update | list | config | auth | mcp) locked=() ;;
+      esac
+
       if [ -n "''${PI_NO_SANDBOX:-}" ]; then
-        exec ${lib.getExe pkgs.pi-coding-agent} ${lockedArgs} "$@"
+        exec ${lib.getExe pkgs.pi-coding-agent} "''${locked[@]}" "$@"
       fi
 
       cwd="$(pwd -P)"
@@ -120,7 +128,7 @@ let
         ''args+=("$mode" "${p}" "${p}" --ro-bind-try "${p}/.git/hooks" "${p}/.git/hooks" --ro-bind-try "${p}/.git/config" "${p}/.git/config")''
       ) cfg.sandbox.switchablePaths}
 
-      exec bwrap "''${args[@]}" ${lib.getExe pkgs.pi-coding-agent} ${lockedArgs} "$@"
+      exec bwrap "''${args[@]}" ${lib.getExe pkgs.pi-coding-agent} "''${locked[@]}" "$@"
     '';
   };
 in
