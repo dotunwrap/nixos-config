@@ -75,6 +75,18 @@ in
           fi
         '';
 
+        # An empty `llama-swap` credential in auth.json (left by an abandoned /login) overrides the
+        # extension's own key, so Pi fails with "No API key found for llama-swap". Drop it only
+        # while its key is empty; a real key is left alone.
+        piDropEmptyLlamaSwapAuth = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+          auth="$HOME/.pi/agent/auth.json"
+          if [ -s "$auth" ] && ${lib.getExe pkgs.jq} -e '(.["llama-swap"].key // null) == ""' "$auth" >/dev/null 2>&1; then
+            tmp="$(mktemp)"
+            ${lib.getExe pkgs.jq} 'del(.["llama-swap"])' "$auth" > "$tmp" && run install -m 600 "$tmp" "$auth"
+            rm -f "$tmp"
+          fi
+        '';
+
         # Pi's settings.json is Pi-owned (it also holds model and thinking choices), so merge
         # instead of replacing the file: set the defaults and router URL, and drop stale package
         # entries (named apart from the harness module's own piHarnessPackage).
