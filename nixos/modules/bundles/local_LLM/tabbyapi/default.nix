@@ -157,7 +157,7 @@ in
 
     modelPath = lib.mkOption {
       type = lib.types.str;
-      default = "${home}/models/qwen3.8-FN-125b-a6b-exl3-2.68bpw";
+      default = "${home}/models/qwen3.8-flash-next-exl3-2.68bpw";
       description = "Folder of the EXL3 model (config.json and the safetensors shards).";
     };
 
