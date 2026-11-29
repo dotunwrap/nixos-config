@@ -24,9 +24,6 @@ _:
       orcaCoder.enable = true;
       gyroM.enable = true;
       gyroCoder.enable = true;
-      # Inkling-2-Mini is served by NInfer below (faster: about 140-250 against 91-95 tok/s decode);
-      # `inkling.enable = true` brings Strata's unit back, under the same router name.
-      inkling.enable = false;
     };
     # NInfer-all serves Inkling-2-Mini on the 16 GB card alone, as `inkling-2-mini-iq3s`.
     ninfer = {
