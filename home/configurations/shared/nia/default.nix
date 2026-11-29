@@ -105,6 +105,16 @@ in
       # dosei's llama-swap router starts whichever backend a request names. Its own local_LLM
       # bundle overrides this with loopback.
       llamaSwapUrl = lib.mkDefault "http://dosei:18020/v1";
+      # The sandbox covers what permission-gate guarded; protected-paths stays.
+      excludedHarnessExtensions = [ "permission-gate" ];
+      # Loaded by the wrapper from the store, so Pi cannot unload it by editing settings.json.
+      lockedHarnessExtensions = [ "protected-paths" ];
+      # This config repo is readable from any directory, and writable only for a launch with
+      # PI_SANDBOX_ALLOW_NIX_CHANGES=1; ~/.nixos is a symlink to /etc/nixos.
+      sandbox.switchablePaths = [
+        "/etc/nixos"
+        "$HOME/.nixos"
+      ];
     };
 
     zen-browser.enable = false;

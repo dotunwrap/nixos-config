@@ -37,6 +37,19 @@ let
   # sudo cannot elevate (bwrap sets no_new_privs). The nix daemon socket stays reachable through
   # /nix, which the harness's nix tool needs; it also means Pi can ask the daemon to build.
   # PI_NO_SANDBOX=1 in the invoking shell runs Pi unsandboxed.
+  harnessDir = config.programs.pi.harness.package;
+
+  # Guardrail extensions are loaded by the wrapper with -e, from the read-only store, so Pi
+  # cannot unload them by editing settings.json (settings cannot disable an -e extension, and
+  # removing the harness package or its filter leaves them loaded). They are filtered out of the
+  # package so they do not load twice.
+  lockedArgs = lib.concatMapStringsSep " " (
+    e: "-e ${lib.escapeShellArg "${harnessDir}/extensions/${e}.ts"}"
+  ) cfg.lockedHarnessExtensions;
+  filteredHarnessExtensions = lib.unique (
+    cfg.excludedHarnessExtensions ++ cfg.lockedHarnessExtensions
+  );
+
   sandboxedPi = pkgs.writeShellApplication {
     name = "pi";
     runtimeInputs = [
@@ -46,7 +59,7 @@ let
     ];
     text = ''
       if [ -n "''${PI_NO_SANDBOX:-}" ]; then
-        exec ${lib.getExe pkgs.pi-coding-agent} "$@"
+        exec ${lib.getExe pkgs.pi-coding-agent} ${lockedArgs} "$@"
       fi
 
       cwd="$(pwd -P)"
@@ -86,52 +99,103 @@ let
         p: ''args+=(--ro-bind-try "${p}" "${p}")''
       ) cfg.sandbox.readOnlyPaths}
       ${lib.concatMapStringsSep "
-" (p: ''args+=(--bind-try "${p}" "${p}")'') cfg.sandbox.readWritePaths}
+" (
+        p:
+        ''args+=(--bind-try "${p}" "${p}" --ro-bind-try "${p}/.git/hooks" "${p}/.git/hooks" --ro-bind-try "${p}/.git/config" "${p}/.git/config")''
+      ) cfg.sandbox.readWritePaths}
 
-      exec bwrap "''${args[@]}" ${lib.getExe pkgs.pi-coding-agent} "$@"
+      # Read-only unless PI_SANDBOX_ALLOW_NIX_CHANGES is set for this launch.
+      if [ -n "''${PI_SANDBOX_ALLOW_NIX_CHANGES:-}" ]; then mode=--bind-try; else mode=--ro-bind-try; fi
+      ${lib.concatMapStringsSep "\n" (
+        p:
+        ''args+=("$mode" "${p}" "${p}" --ro-bind-try "${p}/.git/hooks" "${p}/.git/hooks" --ro-bind-try "${p}/.git/config" "${p}/.git/config")''
+      ) cfg.sandbox.switchablePaths}
+
+      exec bwrap "''${args[@]}" ${lib.getExe pkgs.pi-coding-agent} ${lockedArgs} "$@"
     '';
   };
 in
 {
-  options.programs.pi.llamaSwapUrl = lib.mkOption {
-    type = lib.types.nullOr lib.types.str;
-    default = null;
-    example = "http://dosei:18020/v1";
-    description = ''
-      Base URL of a llama-swap router (one that starts and stops local backends as models are
-      requested). It is written to the `llama-swap` section of ~/.pi/agent/settings.json, and
-      pi-llama-swap registers the router's models as Pi's `llama-swap` provider, used as the
-      default. Null leaves the section alone.
-    '';
-  };
-
-  options.programs.pi.sandbox = {
-    enable = lib.mkOption {
-      type = lib.types.bool;
-      default = true;
+  options.programs.pi = {
+    llamaSwapUrl = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "http://dosei:18020/v1";
       description = ''
-        Run `pi` inside a bubblewrap sandbox (see `sandboxedPi`): only the project directory and
-        ~/.pi are writable, and most of $HOME (SSH and GPG keys, browser profiles) is not visible.
-        Set `PI_NO_SANDBOX=1` to bypass it for one run.
+        Base URL of a llama-swap router (one that starts and stops local backends as models are
+        requested). It is written to the `llama-swap` section of ~/.pi/agent/settings.json, and
+        pi-llama-swap registers the router's models as Pi's `llama-swap` provider, used as the
+        default. Null leaves the section alone.
       '';
     };
-    readOnlyPaths = lib.mkOption {
+
+    excludedHarnessExtensions = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
-      example = [ "$HOME/Documents/reference" ];
-      description = "Extra paths bound read-only into the sandbox (skipped when missing; `$HOME` expands).";
+      example = [
+        "permission-gate"
+        "protected-paths"
+      ];
+      description = ''
+        Extensions from pi-harness-config (files in its `extensions/` directory, without `.ts`) that
+        Pi should not load. Pi's package filter is used, so the extensions stay in the store but
+        are never loaded. With a non-empty list this module writes the harness's settings.json entry
+        itself (as an object with an extension filter) instead of the harness's own module.
+      '';
     };
-    readWritePaths = lib.mkOption {
+
+    lockedHarnessExtensions = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
-      example = [ "$HOME/.cache/uv" ];
-      description = "Extra paths bound read-write into the sandbox (skipped when missing; `$HOME` expands).";
+      example = [ "protected-paths" ];
+      description = ''
+        Guardrail extensions from pi-harness-config (names without `.ts`) that the `pi` wrapper loads
+        itself with `-e` from the Nix store. Pi cannot turn them off through settings.json, and the
+        store is read-only, so they stay in force whatever Pi or its tools change. They are also left
+        out of the harness package entry so they do not load twice. Needs `sandbox.enable` (the
+        wrapper).
+      '';
+    };
+
+    sandbox = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = ''
+          Run `pi` inside a bubblewrap sandbox (see `sandboxedPi`): only the project directory and
+          ~/.pi are writable, and most of $HOME (SSH and GPG keys, browser profiles) is not visible.
+          Set `PI_NO_SANDBOX=1` to bypass it for one run.
+        '';
+      };
+      readOnlyPaths = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        example = [ "$HOME/Documents/reference" ];
+        description = "Extra paths bound read-only into the sandbox (skipped when missing; `$HOME` expands).";
+      };
+      readWritePaths = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        example = [ "$HOME/.cache/uv" ];
+        description = "Extra paths bound read-write into the sandbox (skipped when missing; `$HOME` expands). A git repo's .git/hooks and .git/config stay read-only.";
+      };
+      switchablePaths = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        example = [ "/etc/nixos" ];
+        description = ''
+          Paths bound read-only into the sandbox, and read-write only for a launch with
+          `PI_SANDBOX_ALLOW_NIX_CHANGES=1` set (e.g. `PI_SANDBOX_ALLOW_NIX_CHANGES=1 pi`). Skipped when missing; `$HOME`
+          expands. A git repo's .git/hooks and .git/config stay read-only either way.
+        '';
+      };
     };
   };
 
   config = lib.mkIf cfg.enable {
-    # Adds pi-harness-config's store path to settings.json (see its Home Manager module).
-    programs.pi.harness.enable = true;
+    # Adds pi-harness-config's store path to settings.json (see its Home Manager module), unless
+    # extensions are excluded; then piHarnessPackage below writes the filtered entry instead.
+    programs.pi.harness.enable = filteredHarnessExtensions == [ ];
 
     home = {
       activation = {
@@ -183,6 +247,28 @@ in
             rm -f "$tmp"
           fi
         '';
+
+        # Same merge as the harness module's piHarnessPackage, but the entry is an object whose
+        # `extensions` filter drops the excluded extensions. Any older string, git: or npm: entry for
+        # the harness (or pi-web-access, which the store path provides) is replaced.
+        piHarnessPackage = lib.mkIf (filteredHarnessExtensions != [ ]) (
+          lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+            settings="$HOME/.pi/agent/settings.json"
+            run mkdir -p "$(dirname "$settings")"
+            [ -s "$settings" ] || echo '{}' > "$settings"
+            tmp="$(mktemp)"
+            ${lib.getExe pkgs.jq} \
+              --arg pkg ${lib.escapeShellArg "${config.programs.pi.harness.package}"} \
+              --argjson excluded ${
+                lib.escapeShellArg (builtins.toJSON (map (e: "!extensions/${e}.ts") filteredHarnessExtensions))
+              } \
+              'def src: if type == "string" then . else (.source // "") end;
+               .packages = (((.packages // []) | map(select(src | test("pi-harness-config|pi-web-access") | not)))
+                 + [{source: $pkg, extensions: $excluded}])' \
+              "$settings" > "$tmp" && run install -m 644 "$tmp" "$settings"
+            rm -f "$tmp"
+          ''
+        );
 
         # Pi's settings.json is Pi-owned (it also holds model and thinking choices), so merge
         # instead of replacing the file: set the defaults and router URL, and drop stale package
