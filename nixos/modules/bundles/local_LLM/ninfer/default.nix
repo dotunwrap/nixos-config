@@ -15,12 +15,12 @@ let
   # libraries, so Nix only unpacks the release and runs it in an FHS env for the loader and libc++.
   # Releases are withdrawn when a newer one lands, so bump the release, build and hash together,
   # taking the hash from the release's SHA256SUMS file (the GitHub asset digest).
-  release = "2026-11-28.3";
-  build = "ninfer-linux-x64-cuda13.4-sm75-80-86-89-120a-4d26602349a9";
+  release = "2026-11-29.1";
+  build = "ninfer-linux-x64-cuda13.4-sm75-80-86-89-120a-cbf1e8d777fc";
   src = pkgs.fetchurl {
     url = "https://github.com/iamwavecut/ninfer-all/releases/download/${release}/${build}.tar.gz.001";
     name = "${build}.tar.gz";
-    sha256 = "32cc5c73ee11936356b235852c9a47737fdee6480ee25e0e4a56bc9e1d3762d0";
+    sha256 = "a1229adf1f4bb8326b36f9fad03cf08546b1bafa39ad22ab23413734f9254d1d";
   };
 
   ninfer = pkgs.runCommand "ninfer-all-${release}" { } ''
@@ -79,7 +79,7 @@ let
       --host ${llm.host} --port ${toString (localLLM.portFor 13)} \
       --devices 0 \
       --kv-dtype ${cfg.inkling.kvDtype} --max-context ${toString cfg.inkling.contextSize} \
-      --spec dflash2 --draft-tokens 7 --draft-min-p 0.5 \
+      --spec dflash2 --draft-tokens 7 --draft-min-p 0.7 \
       ${lib.optionalString cfg.inkling.vision "--vision --vision-residency overlay --vision-max-merged 512"} \
       ${lib.escapeShellArgs cfg.inkling.extraArgs}
   '';
