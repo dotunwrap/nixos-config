@@ -31,6 +31,8 @@ in
   home.packages = [ pkgs.antigravity-cli ];
 
   programs = {
+    programming.python.enable = true;
+
     git.settings.user = {
       name = "Nia Williams";
       email = "niayoshe@gmail.com";

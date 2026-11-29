@@ -97,6 +97,7 @@
     "programs/programming/cpp" = ./programs/programming/cpp;
     "programs/programming/go" = ./programs/programming/go;
     "programs/programming/javascript" = ./programs/programming/javascript;
+    "programs/programming/python" = ./programs/programming/python;
     "programs/programming/rust" = ./programs/programming/rust;
     "programs/programming/typst" = ./programs/programming/typst;
     "programs/programming/zig" = ./programs/programming/zig;
