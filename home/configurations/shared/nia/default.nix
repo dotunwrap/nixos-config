@@ -27,6 +27,9 @@ in
     name = "MonoLisa Nia";
   };
 
+  # Antigravity's terminal agent client (`agy`).
+  home.packages = [ pkgs.antigravity-cli ];
+
   programs = {
     git.settings.user = {
       name = "Nia Williams";
@@ -54,11 +57,6 @@ in
           ForwardAgent = true;
         };
       };
-    };
-    antigravity = {
-      enable = true;
-      # nixpkgs renamed `antigravity` to `antigravity-ide`; HM's default still uses the old name.
-      package = pkgs.antigravity-ide;
     };
     betaflight-configurator.enable = true;
     chromium = {

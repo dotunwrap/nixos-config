@@ -33,7 +33,11 @@ _:
     # ExLlamaV3 via TabbyAPI, experts split between the cards and RAM, as `FN-125b-a6b-exl3-2.68bpw`.
     tabbyapi.enable = true;
     # Pi picks between the models through llama-swap on :18020.
-    router.enable = true;
+    router = {
+      enable = true;
+      # Logs every request and reply to ~/.local/state/llm-logs (review with `llm-logs`).
+      record.enable = true;
+    };
     # Reachable over Tailscale only: the firewall opens no public ports and trusts tailscale0.
     # There is no API key.
     host = "0.0.0.0";
