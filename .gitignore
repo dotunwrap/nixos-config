@@ -16,3 +16,5 @@ devenv.local.yaml
 # claude code
 .claude/
 .mcp.json
+
+__pycache__/
