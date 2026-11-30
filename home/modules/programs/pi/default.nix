@@ -12,17 +12,6 @@ let
   # (extensions/llama-swap.ts, system/append.md); its own Home Manager module adds it to
   # settings.json as a store path.
 
-  # Entries the harness already provides; dropped from settings.json so they do not load twice (a
-  # duplicate makes every extension fail with "Tool ... conflicts"). Any pi-llama-swap entry is
-  # dropped too, whichever package or store path it names: the harness registers that provider.
-  # Any other source for the harness itself (a git:, https: or ssh: URL, with or without a ref,
-  # which `pi install` writes) is dropped as well; only its Nix store path, added by the harness's
-  # Home Manager module, is kept.
-  bundledPiPackages = [
-    "npm:pi-web-access"
-    "npm:pi-open-tui"
-  ];
-
   # Model Pi starts with, set only while settings.json has none so /model choices stick.
   defaultModel = "FN-125b-a6b-coder-iq1m";
 
@@ -255,8 +244,8 @@ in
         '';
 
         # Pi's settings.json is Pi-owned (it also holds model and thinking choices), so merge
-        # instead of replacing the file: set the defaults and router URL, and drop stale package
-        # entries (named apart from the harness module's own piHarnessPackage).
+        # instead of replacing the file: set the defaults and router URL. Extension entries
+        # (`packages`) are the harness module's alone; nothing here touches them.
         piSettings = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
           settings="$HOME/.pi/agent/settings.json"
           run mkdir -p "$(dirname "$settings")"
@@ -265,18 +254,11 @@ in
           ${lib.getExe pkgs.jq} \
             --arg model ${lib.escapeShellArg defaultModel} \
             --arg url ${lib.escapeShellArg (toString cfg.llamaSwapUrl)} \
-            --argjson bundled ${lib.escapeShellArg (builtins.toJSON bundledPiPackages)} \
-            'def id: if type == "string" then sub("@[^@/]*$"; "") else . end;
-             (if .defaultProvider == "llama.cpp" then del(.defaultProvider, .defaultModel) else . end) |
+            '(if .defaultProvider == "llama.cpp" then del(.defaultProvider, .defaultModel) else . end) |
              (if .defaultProvider == "local-llm" then del(.defaultProvider, .defaultModel) else . end) |
              .enabledModels = ["llama-swap/*"] |
              .defaultProvider //= "llama-swap" | .defaultModel //= $model |
-             (if $url != "" then .["llama-swap"].url = $url else . end) |
-             .packages = ((.packages // []) | map(select(
-               (id as $i | ($bundled | map(id) | index($i)) == null)
-               and ((type == "string" and test("pi-llama-swap")) | not)
-               and ((type == "string" and test("pi-harness-config") and (startswith("/nix/store/") | not)) | not)
-             )))' \
+             (if $url != "" then .["llama-swap"].url = $url else . end)' \
             "$settings" > "$tmp" && run install -m 644 "$tmp" "$settings"
           rm -f "$tmp"
         '';
