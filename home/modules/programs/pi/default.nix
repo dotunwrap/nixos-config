@@ -82,6 +82,10 @@ let
       args=(
         --unshare-all --share-net --die-with-parent
         --proc /proc --dev /dev --tmpfs /tmp
+        # The display sockets are not bound, so wl-copy and xclip cannot work. With these unset Pi
+        # sees a headless session and copies through the terminal (OSC 52) instead; with them set
+        # and the sockets missing, its native copy just fails.
+        --unsetenv WAYLAND_DISPLAY --unsetenv DISPLAY
         --ro-bind /nix /nix
         --ro-bind /etc /etc
         --ro-bind-try /run/current-system /run/current-system
