@@ -190,6 +190,9 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    # Newer pi and agent-browser than nixpkgs has; pi-agent-browser-native needs them.
+    nixpkgs.overlays = [ (import ./overlay.nix) ];
+
     # Adds pi-harness-config's store path to settings.json (see its Home Manager module). Extension
     # management (which extensions load) is the harness's own option, programs.pi.harness
     # .excludedExtensions. The locked guardrails are deliberately not excluded from it, so
@@ -283,9 +286,18 @@ in
       packages = [
         (if cfg.sandbox.enable then sandboxedPi else pkgs.pi-coding-agent)
         pkgs.uv
+        # The CLI behind pi-agent-browser-native's agent_browser tool; it must be on PATH.
+        pkgs.agent-browser
       ];
 
       sessionPath = [ "$HOME/.local/bin" ];
+
+      # agent-browser drives Firefox (over WebDriver BiDi) instead of downloading Chrome, which the
+      # sandbox could not keep anyway: ~/.agent-browser is on the sandbox's tmpfs $HOME.
+      sessionVariables = {
+        AGENT_BROWSER_ENGINE = "firefox";
+        AGENT_BROWSER_EXECUTABLE_PATH = lib.getExe pkgs.firefox;
+      };
     };
   };
 }
