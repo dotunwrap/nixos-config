@@ -40,9 +40,10 @@ let
   harnessDir = config.programs.pi.harness.package;
 
   # Guardrail extensions are loaded by the wrapper with -e, from the read-only store, so Pi
-  # cannot unload them by editing settings.json (settings cannot disable an -e extension, and
-  # removing the harness package or its filter leaves them loaded). They are also excluded from the
-  # harness package (programs.pi.harness.excludedExtensions) so they do not load twice.
+  # cannot unload them from its own session by editing settings.json (settings cannot disable an
+  # -e extension). Subagent sessions do not get -e flags; they load extensions from settings.json
+  # (the harness package), so the guardrails stay in the harness package too and load twice in the
+  # main session, which is harmless for a tool_call guard.
   lockedArgs = lib.concatMapStringsSep " " (
     e: "-e ${lib.escapeShellArg "${harnessDir}/extensions/${e}.ts"}"
   ) cfg.lockedHarnessExtensions;
@@ -153,9 +154,10 @@ in
       description = ''
         Guardrail extensions from pi-harness-config (names without `.ts`) that the `pi` wrapper loads
         itself with `-e` from the Nix store. Pi cannot turn them off through settings.json, and the
-        store is read-only, so they stay in force whatever Pi or its tools change. They are also left
-        out of the harness package entry so they do not load twice. Needs `sandbox.enable` (the
-        wrapper).
+        store is read-only, so they stay in force in Pi's own session whatever Pi or its tools change.
+        Subagent sessions do not receive these flags and load extensions from settings.json, so the
+        extension must also stay in the harness package; it then loads twice in the main session.
+        Needs `sandbox.enable` (the wrapper).
       '';
     };
 
@@ -197,11 +199,9 @@ in
   config = lib.mkIf cfg.enable {
     # Adds pi-harness-config's store path to settings.json (see its Home Manager module). Extension
     # management (which extensions load) is the harness's own option, programs.pi.harness
-    # .excludedExtensions; the guardrails locked here are excluded from it so they load only once.
-    programs.pi.harness = {
-      enable = true;
-      excludedExtensions = cfg.lockedHarnessExtensions;
-    };
+    # .excludedExtensions. The locked guardrails are deliberately not excluded from it, so
+    # subagent sessions load them too.
+    programs.pi.harness.enable = true;
 
     home = {
       activation = {
