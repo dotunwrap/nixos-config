@@ -88,6 +88,9 @@ let
         --unsetenv WAYLAND_DISPLAY --unsetenv DISPLAY
         --ro-bind /nix /nix
         --ro-bind /etc /etc
+        # /bin/sh: pi-async spawns tasks through the hardcoded /bin/sh, which NixOS only provides
+        # as a symlink into /nix; without it every async_run fails with "Failed to start detached task".
+        --ro-bind-try /bin /bin
         --ro-bind-try /run/current-system /run/current-system
         --tmpfs "$HOME"
         --symlink "$(readlink "$HOME/.nix-profile" || echo /nonexistent)" "$HOME/.nix-profile"
@@ -121,6 +124,27 @@ let
         p:
         ''args+=("$mode" "${p}" "${p}" --ro-bind-try "${p}/.git/hooks" "${p}/.git/hooks" --ro-bind-try "${p}/.git/config" "${p}/.git/config")''
       ) cfg.sandbox.switchablePaths}
+
+      # Pi compiles the harness extensions' TypeScript with jiti and caches the output in /tmp/jiti,
+      # which is a fresh tmpfs on every launch: without help each start recompiles everything (~10 s).
+      # Warm a cache once per pi/harness version, in a run that only loads the store extensions
+      # (--list-models, no model, no prompt), then overlay it read-only under /tmp/jiti. Writes land
+      # in the throwaway overlay, so the sandboxed Pi cannot poison the cache that later launches
+      # (including the locked guardrail extensions) load compiled code from.
+      jiti="$HOME/.cache/pi-jiti"
+      stamp=${lib.escapeShellArg "${pkgs.pi-coding-agent}:${harnessDir}"}
+      if [ "$(cat "$jiti/stamp" 2>/dev/null || true)" != "$stamp" ]; then
+        echo "pi: warming the extension cache (first launch after an update)..." >&2
+        rm -rf "$jiti"
+        mkdir -p "$jiti/cache"
+        if bwrap "''${args[@]}" --bind "$jiti/cache" /tmp/jiti \
+          ${lib.getExe pkgs.pi-coding-agent} "''${locked[@]}" --list-models >/dev/null 2>&1; then
+          echo "$stamp" > "$jiti/stamp"
+        fi
+      fi
+      if [ -d "$jiti/cache" ]; then
+        args+=(--overlay-src "$jiti/cache" --tmp-overlay /tmp/jiti)
+      fi
 
       exec bwrap "''${args[@]}" ${lib.getExe pkgs.pi-coding-agent} "''${locked[@]}" "$@"
     '';
