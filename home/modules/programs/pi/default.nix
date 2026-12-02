@@ -57,6 +57,18 @@ let
       done
       set -- "''${pi_args[@]}"
 
+      # The sandbox's $HOME is a tmpfs with only ~/.pi bound back; keep pi-lens state there.
+      export PI_LENS_HOME="$HOME/.pi/pi-lens"
+
+      ${lib.concatStringsSep "\n" (
+        lib.mapAttrsToList (name: path: ''
+          if [ -s ${lib.escapeShellArg path} ]; then
+            ${name}="$(cat ${lib.escapeShellArg path})"
+            export ${name}
+          fi
+        '') cfg.secretEnv
+      )}
+
       # The guardrail -e flags go before the arguments, which hides Pi's subcommands (list,
       # install, ...) from it: Pi would take "list" as a prompt. Subcommands load no extensions,
       # so they get no flags.
@@ -164,6 +176,18 @@ in
       '';
     };
 
+    secretEnv = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      default = { };
+      example = {
+        OPENALEX_API_KEY = "/run/user/1000/secrets/openalex_api_key";
+      };
+      description = ''
+        Environment variables the `pi` wrapper exports, each read from the file at the given path
+        when it exists and is non-empty. For secrets the wrapper should not have in the store.
+      '';
+    };
+
     lockedHarnessExtensions = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
@@ -222,6 +246,24 @@ in
     # .excludedExtensions. The locked guardrails are deliberately not excluded from it, so
     # subagent sessions load them too.
     programs.pi.harness.enable = true;
+
+    # The harness's scholar_search tool takes the OpenAlex and Semantic Scholar keys from the environment,
+    # and pi-web-access takes EXA_API_KEY for unthrottled Exa search. Edit them with
+    # `sops secrets/pi.yaml`; the age key is ~/.config/sops/age/keys.txt.
+    sops = {
+      age.keyFile = "${config.xdg.configHome}/sops/age/keys.txt";
+      defaultSopsFile = ../../../../secrets/pi.yaml;
+      secrets = {
+        openalex_api_key = { };
+        semantic_scholar_api_key = { };
+        exa_api_key = { };
+      };
+    };
+    programs.pi.secretEnv = {
+      OPENALEX_API_KEY = config.sops.secrets.openalex_api_key.path;
+      SEMANTIC_SCHOLAR_API_KEY = config.sops.secrets.semantic_scholar_api_key.path;
+      EXA_API_KEY = config.sops.secrets.exa_api_key.path;
+    };
 
     home = {
       activation = {

@@ -121,6 +121,7 @@ in
                 inputs.niri-flake.homeModules.stylix
                 inputs.vicinae.homeManagerModules.default
                 inputs.pi-harness-config.homeManagerModules.default
+                inputs.sops-nix.homeManagerModules.sops
               ]
               ++ config.modules
               ++ builtins.attrValues self.homeManagerModules;

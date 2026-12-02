@@ -1,0 +1,7 @@
+keys:
+  - &nia age13ef0d52h9wnjzc0evdg8zy5vsf3rh37mfmfl030qxgwz60zmzysq6zlq36
+creation_rules:
+  - path_regex: secrets/[^/]+\.yaml$
+    key_groups:
+      - age:
+          - *nia

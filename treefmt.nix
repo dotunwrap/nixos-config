@@ -35,6 +35,8 @@ pkgs.treefmt.withConfig {
         "*.md"
         "*.markdown"
       ];
+      # sops owns the formatting of encrypted files.
+      excludes = [ "secrets/*" ];
     };
   };
 }
