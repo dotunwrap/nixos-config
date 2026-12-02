@@ -271,8 +271,9 @@ let
       native = "${home}/models/gyro-m/Qwen3.8-Flash-Next-Gyro-M-TQ2_0-noPLE.gguf";
       pleGguf = pleTable;
       mmproj = "../ista-iq3xxs/mmproj-Qwen3.8-Flash-Next-BF16.gguf";
-      # Built once with: tools/iq_pack.py --gguf <native> --out ~/packs/gyro_m --compat-bf16
+      # The start script builds it when missing: tools/iq_pack.py --gguf <native> --compat-bf16
       pack = "${home}/packs/gyro_m";
+      packFlags = [ "--compat-bf16" ];
       profile = "expert-profile.bin";
       # 29.9 GiB of experts do not all fit next to the KV cache; --expert-cache auto streams the
       # rest. Strata's GYRO.md serves the trellis packs without --mmap-experts.
@@ -297,6 +298,7 @@ let
       pleGguf = pleTable;
       mmproj = "../ista-iq3xxs/mmproj-Qwen3.8-Flash-Next-BF16.gguf";
       pack = "${home}/packs/gyro_coder_l";
+      packFlags = [ "--compat-bf16" ];
       profile = "expert-profile-coder.bin";
       kv = "int8";
       experts = [ ];
@@ -327,8 +329,9 @@ let
       native = "${home}/models/signal-2-flash-next-gyro-m/Signal-2-Flash-Next-Gyro-M-TQ2_0-noPLE.gguf";
       pleGguf = pleTable;
       mmproj = "../ista-iq3xxs/mmproj-Qwen3.8-Flash-Next-BF16.gguf";
-      # Built once with: tools/iq_pack.py --gguf <native> --out ~/packs/signal_m --compat-bf16
+      # The start script builds it when missing: tools/iq_pack.py --gguf <native> --compat-bf16
       pack = "${home}/packs/signal_m";
+      packFlags = [ "--compat-bf16" ];
       profile = "expert-profile.bin";
       kv = "int8";
       experts = [ ];
@@ -430,8 +433,37 @@ let
       );
 
       start = pkgs.writeShellScript "${unit}-start" ''
-        set -eu
+        set -euo pipefail
         cd ${lib.escapeShellArg cfg.terminalPath}
+        pack=${lib.escapeShellArg v.pack}
+        if [ ! -e "$pack" ]; then
+          ${
+            if v ? packFlags then
+              ''
+                # Build the pack from the model file. It goes to a scratch folder first and is
+                # renamed into place only when iq_pack.py succeeds, so a failed or interrupted
+                # build never leaves a half-built pack that later starts would trust.
+                echo "pack $pack is missing; building it with tools/iq_pack.py"
+                mkdir -p "$(dirname "$pack")"
+                tmp="$pack.partial"
+                rm -rf "$tmp"
+                mkdir "$tmp"
+                python/bin/python3.12 tools/iq_pack.py --gguf ${lib.escapeShellArg native} \
+                  --out "$tmp" ${lib.escapeShellArgs v.packFlags} 2>&1 | tee "$tmp.log"
+                mv "$tmp.log" "$tmp/build.log"
+                mv "$tmp" "$pack"
+              ''
+            else
+              ''
+                echo "pack $pack is missing; build it with Strata's tools/iq_pack.py" >&2
+                exit 1
+              ''
+          }
+        fi
+        if [ ! -e "$pack/index.txt" ] || [ ! -e "$pack/tokenizer/vocab.json" ]; then
+          echo "pack $pack is incomplete (no index.txt or tokenizer/vocab.json); remove it to rebuild" >&2
+          exit 1
+        fi
         config=${launchConfig}
         ${lib.optionalString (cfg.vision || llm.chatTemplate != null) ''
           config="$RUNTIME_DIRECTORY/launch.json"
