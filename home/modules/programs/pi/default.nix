@@ -13,7 +13,54 @@ let
   # settings.json as a store path.
 
   # Model Pi starts with, set only while settings.json has none so /model choices stick.
-  defaultModel = "FN-125b-a6b-coder-iq1m";
+  defaultModel = "Strata/Coder";
+  defaultProvider = "Strata";
+
+  # The router's backends, each of which the llama-swap extension registers as its own Pi provider
+  # (from the router's `metadata.provider`), so pickers show one group per backend. Pi's model scope
+  # (enabledModels) lists them, plus `llama-swap` for any model the router gives no backend.
+  # Keep in sync with the Backend/ part of the router ids (nixos/modules/bundles/local_LLM).
+  llamaSwapProviders = [
+    "Edge0"
+    "HyperQwen"
+    "NInfer"
+    "Strata"
+    "TabbyAPI"
+  ];
+  localProviders = [ "llama-swap" ] ++ llamaSwapProviders;
+
+  # The router's ids before they were renamed Backend/Type (2026-12). The router still accepts
+  # these as unlisted aliases, but Pi can't select an id it doesn't list, so a saved defaultModel
+  # still set to one moves to its new id.
+  renamedModels = {
+    "FN-125b-a6b-iq3xxs" = "Strata/Qwen";
+    "FN-125b-a6b-exl3-2.68bpw" = "TabbyAPI/Qwen";
+    "FN-125b-a6b-coder-iq1m" = "Strata/Coder";
+    "FN-125b-a6b-orca-coder-uncensored-iq1m" = "Strata/Coder-Orca";
+    "FN-125b-a6b-gyro-coder-l-tq3" = "Strata/Coder-Gyro";
+    "FN-125b-a6b-gyro-m-tq2" = "Strata/Qwen-Gyro";
+    "FN-125b-a6b-signal2-gyro-m-tq2" = "Strata/Signal-2";
+    "swift-1.5-FN-125b-a6b-iq3xxs" = "Strata/Swift";
+    "swift-1.5-uncensored-FN-125b-a6b-iq3xxs" = "Strata/Swift-Uncensored";
+    "qwen3.8-27b-w4a16" = "HyperQwen/Qwen";
+    "swift-1.5-27b-w4a16" = "HyperQwen/Swift";
+    "swift-1.5-27b-uncensored-w4a16" = "HyperQwen/Swift-Uncensored";
+    "edge0-145b-q3k" = "Edge0/Edge0";
+    "inkling-2-mini-iq3s" = "NInfer/Inkling";
+    # The first rename's ids, live briefly on 2026-12-02.
+    "fn125b-base-iq3xxs" = "Strata/Qwen";
+    "fn125b-gyro-m-tq2" = "Strata/Qwen-Gyro";
+    "fn125b-coder-iq1m" = "Strata/Coder";
+    "fn125b-coder-orca-unc-iq1m" = "Strata/Coder-Orca";
+    "fn125b-gyro-coder-l-tq3" = "Strata/Coder-Gyro";
+    "fn125b-signal2-gyro-m-tq2" = "Strata/Signal-2";
+    "fn125b-swift1.5-iq3xxs" = "Strata/Swift";
+    "fn125b-swift1.5-unc-iq3xxs" = "Strata/Swift-Uncensored";
+    "fn125b-base-exl3-2.68bpw" = "TabbyAPI/Qwen";
+    "q27b-base-w4a16" = "HyperQwen/Qwen";
+    "q27b-swift1.5-w4a16" = "HyperQwen/Swift";
+    "q27b-swift1.5-unc-w4a16" = "HyperQwen/Swift-Uncensored";
+  };
 
   # graphify (PyPI `graphifyy`) is installed with uv against Nix's Python, since uv's
   # own downloaded interpreters cannot run on NixOS. Pinned: bump only after review.
@@ -298,9 +345,13 @@ in
         # while its key is empty; a real key is left alone.
         piDropEmptyLlamaSwapAuth = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
           auth="$HOME/.pi/agent/auth.json"
-          if [ -s "$auth" ] && ${lib.getExe pkgs.jq} -e '(.["llama-swap"].key // null) == ""' "$auth" >/dev/null 2>&1; then
+          providers=${lib.escapeShellArg (builtins.toJSON localProviders)}
+          if [ -s "$auth" ] && ${lib.getExe pkgs.jq} -e --argjson p "$providers" \
+            'any($p[] as $k | .[$k]; (.key // null) == "")' "$auth" >/dev/null 2>&1; then
             tmp="$(mktemp)"
-            ${lib.getExe pkgs.jq} 'del(.["llama-swap"])' "$auth" > "$tmp" && run install -m 600 "$tmp" "$auth"
+            ${lib.getExe pkgs.jq} --argjson p "$providers" \
+              'reduce $p[] as $k (.; if (.[$k].key // null) == "" then del(.[$k]) else . end)' \
+              "$auth" > "$tmp" && run install -m 600 "$tmp" "$auth"
             rm -f "$tmp"
           fi
         '';
@@ -327,10 +378,19 @@ in
           ${lib.getExe pkgs.jq} \
             --arg model ${lib.escapeShellArg defaultModel} \
             --arg url ${lib.escapeShellArg (toString cfg.llamaSwapUrl)} \
+            --arg provider ${lib.escapeShellArg defaultProvider} \
+            --argjson renamed ${lib.escapeShellArg (builtins.toJSON renamedModels)} \
+            --argjson providers ${lib.escapeShellArg (builtins.toJSON llamaSwapProviders)} \
             '(if .defaultProvider == "llama.cpp" then del(.defaultProvider, .defaultModel) else . end) |
              (if .defaultProvider == "local-llm" then del(.defaultProvider, .defaultModel) else . end) |
-             .enabledModels = ["llama-swap/*"] |
-             .defaultProvider //= "llama-swap" | .defaultModel //= $model |
+             (if .defaultProvider == "llama-swap" and ($renamed[.defaultModel // ""] != null)
+              then .defaultModel = $renamed[.defaultModel] else . end) |
+             (if .defaultProvider == "llama-swap"
+              then ((.defaultModel // "") | split("/")[0]) as $p
+                | (if any($providers[]; . == $p) then .defaultProvider = $p else . end)
+              else . end) |
+             .enabledModels = (["llama-swap/*"] + [$providers[] | . + "/*"]) |
+             .defaultProvider //= $provider | .defaultModel //= $model |
              (if $url != "" then .["llama-swap"].url = $url else . end)' \
             "$settings" > "$tmp" && run install -m 644 "$tmp" "$settings"
           rm -f "$tmp"
