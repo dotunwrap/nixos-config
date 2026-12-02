@@ -145,6 +145,11 @@ let
 
       # The sandbox's $HOME is a tmpfs with only ~/.pi bound back; keep pi-lens state there.
       export PI_LENS_HOME="$HOME/.pi/pi-lens"
+      # uvx (the freecad MCP server) needs a writable cache and tool dir; ~/.local/share/uv is bound
+      # read-only below (for uv's pythons), so keep both with the rest of Pi's state.
+      export UV_CACHE_DIR="$HOME/.pi/uv-cache"
+      export UV_TOOL_DIR="$HOME/.pi/uv-tools"
+      export UV_TOOL_BIN_DIR="$HOME/.pi/uv-tools/bin"
 
       ${lib.concatStringsSep "\n" (
         lib.mapAttrsToList (name: path: ''
@@ -212,6 +217,8 @@ let
         --ro-bind-try "$HOME/.config/git" "$HOME/.config/git"
         --ro-bind-try "$HOME/.gitconfig" "$HOME/.gitconfig"
         --ro-bind-try "$HOME/.config/nix" "$HOME/.config/nix"
+        # MCP servers for pi-mcp-adapter (declared below; read-only so Pi cannot add servers).
+        --ro-bind-try "$HOME/.config/mcp" "$HOME/.config/mcp"
         --bind-try "$HOME/.cache/nix" "$HOME/.cache/nix"
         --bind-try "$HOME/.npm" "$HOME/.npm"
         --bind "$HOME/.pi" "$HOME/.pi"
@@ -389,6 +396,11 @@ in
       OPENALEX_API_KEY = config.sops.secrets.openalex_api_key.path;
       SEMANTIC_SCHOLAR_API_KEY = config.sops.secrets.semantic_scholar_api_key.path;
       EXA_API_KEY = config.sops.secrets.exa_api_key.path;
+    };
+
+    # MCP servers Pi's adapter (pi-mcp-adapter, from the harness) loads from ~/.config/mcp/mcp.json.
+    xdg.configFile."mcp/mcp.json".text = builtins.toJSON {
+      mcpServers = { inherit (import ../claude-code/mcp.nix { inherit pkgs; }) freecad; };
     };
 
     home = {
