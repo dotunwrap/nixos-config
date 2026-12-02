@@ -27,8 +27,12 @@ in
     name = "MonoLisa Nia";
   };
 
-  # Antigravity's terminal agent client (`agy`).
-  home.packages = [ pkgs.antigravity-cli ];
+  home.packages = [
+    # Antigravity's terminal agent client (`agy`).
+    pkgs.antigravity-cli
+    # Local code knowledge graph CLI (`codegraph init` per project); also what Pi's codegraph tool runs.
+    pkgs.codegraph
+  ];
 
   programs = {
     programming.python.enable = true;
