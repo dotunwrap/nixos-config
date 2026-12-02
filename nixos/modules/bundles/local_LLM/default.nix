@@ -158,6 +158,17 @@ in
       '';
     };
 
+    chatTemplate = lib.mkOption {
+      type = lib.types.nullOr lib.types.path;
+      default = null;
+      description = ''
+        Jinja chat template applied to every Qwen3.8 backend (HyperQwen, Strata, TabbyAPI),
+        replacing each model directory's bundled chat_template.jinja. Null leaves each backend
+        with its model's own template. Non-Qwen backends (such as NInfer's Inkling-2-Mini)
+        ignore this and keep their own template.
+      '';
+    };
+
     router = {
       enable = lib.mkEnableOption ''
         a llama-swap router that lists every enabled model and swaps the GPUs to whichever one

@@ -22,6 +22,10 @@ in
   ];
 
   bundles.local_LLM = {
+    # Qwen Sharp v22.5.0 (froggeric's fixes plus a terseness prompt, off per request with
+    # chat_template_kwargs {"terse": false}), shared across HyperQwen, Strata, and TabbyAPI.
+    chatTemplate = sharpChatTemplate;
+
     # HyperQwen is on by default; Strata joins the router as `FN-125b-a6b-iq3xxs`, started on request.
     strata = {
       enable = true;
@@ -31,6 +35,7 @@ in
       orcaCoder.enable = true;
       gyroM.enable = true;
       gyroCoder.enable = true;
+      signalM.enable = true;
     };
     # NInfer-all serves Inkling-2-Mini on the 16 GB card alone, as `inkling-2-mini-iq3s`.
     ninfer = {
@@ -74,10 +79,8 @@ in
         # vLLM command line, so this raises it to eight. It replaces the module's own EXTRA_ARGS, so
         # the tensor-parallel flag is repeated. The JSON must have no spaces: the launcher word-splits
         # EXTRA_ARGS. vLLM profiles the encoder at the largest accepted request, so a higher count
-        # shrinks the KV pool. --chat-template replaces the model directory's template with the Qwen
-        # Sharp one (peculiar-ragdoll/Qwen-Sharp-Chat-Templates v22.5.0, froggeric's plus a terseness
-        # prompt, off per request with chat_template_kwargs {"terse": false}), fetched and pinned here.
-        EXTRA_ARGS = "--tensor-parallel-size ${toString config.bundles.local_LLM.hyperqwen.tensorParallelSize} --limit-mm-per-prompt {\"image\":{\"count\":8}} --chat-template ${sharpChatTemplate}";
+        # shrinks the KV pool. (--chat-template is appended automatically from bundles.local_LLM.chatTemplate.)
+        EXTRA_ARGS = "--tensor-parallel-size ${toString config.bundles.local_LLM.hyperqwen.tensorParallelSize} --limit-mm-per-prompt {\"image\":{\"count\":8}}";
       };
     };
   };

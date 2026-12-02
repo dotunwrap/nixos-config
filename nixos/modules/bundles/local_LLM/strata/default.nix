@@ -82,14 +82,23 @@ let
   # The PLE (n-gram) table the Gyro noPLE files lack. Any of Delgon's tables fits any Gyro file.
   pleTable = "${home}/models/qwen3.8-flash-next-ple/Qwen3.8-Flash-Next-PLE-IQ4_NL.gguf";
 
-  # Setup's Gyro config: the MTP draft head with Strata's IQ3_XXS settings.
-  gyroDraft = [
-    "--mtp"
-    "${home}/mtp/rt"
+  # The tuned `strata launch` preset's dflash2 drafter. It is trained on Flash-Next, so every variant
+  # that keeps Flash-Next's architecture and tokenizer loads it; only the acceptance rate differs
+  # for the pruned, requantized and fine-tuned ones. --draft-conf 0.7 is upstream's tuned value and
+  # measured best on the Coder here (0.35 was clearly slower; MTP --spec 3 sat in between).
+  dflash2Draft = [
+    "--draft"
+    "dflash2"
+    "--draft-model"
+    "${home}/dflash2/qwen3.8-flash-next-dflash2.q4_0-selq4.pack"
+    "--draft-fallback"
+    "none"
+    "--mtp-draft-vocab"
+    "${home}/dflash2/draft_vocab.bin"
     "--spec"
-    "4"
-    "--spec-min-p"
-    "0.5"
+    "6"
+    "--draft-conf"
+    "0.7"
   ];
 
   # One Strata server per model file set. Both read the same engine and share the GPUs, so the
@@ -110,21 +119,7 @@ let
       kv = "int8";
       experts = "--mmap-experts";
       extra = [ ];
-      # The tuned `strata launch` preset's dflash2 drafter. Strata has none for the Coder.
-      draft = [
-        "--draft"
-        "dflash2"
-        "--draft-model"
-        "${home}/dflash2/qwen3.8-flash-next-dflash2.q4_0-selq4.pack"
-        "--draft-fallback"
-        "none"
-        "--mtp-draft-vocab"
-        "${home}/dflash2/draft_vocab.bin"
-        "--spec"
-        "6"
-        "--draft-conf"
-        "0.35"
-      ];
+      draft = dflash2Draft;
     };
 
     strata-coder = {
@@ -161,14 +156,7 @@ let
       # The Coder's MTP draft layer, fetched once by `strata launch --family coder --model iq1_m
       # --mtp on --model-path ~/models/coder-iq1m` into ~/mtp/rt. A native (IQ) pack needs --spec
       # T (T >= 2). Measured 94 tok/s at 77% acceptance, against about 65 tok/s with prompt lookup.
-      draft = [
-        "--mtp"
-        "${home}/mtp/rt"
-        "--spec"
-        "3"
-        "--spec-min-p"
-        "0.5"
-      ];
+      draft = dflash2Draft;
     };
 
     # Abiray's Orca-Abliterated Coder (GSQ-RCO IQ1_M): the same file layout as the ISTA Coder, so it
@@ -194,14 +182,7 @@ let
         "--prefill-pipe"
         "1536"
       ];
-      draft = [
-        "--mtp"
-        "${home}/mtp/rt"
-        "--spec"
-        "3"
-        "--spec-min-p"
-        "0.5"
-      ];
+      draft = dflash2Draft;
     };
 
     strata-swift = {
@@ -225,14 +206,7 @@ let
       extra = [ ];
       # What `strata launch --family swift` picks: the MTP draft layer, with the same settings as
       # the setup-written IQ3_XXS config.
-      draft = [
-        "--mtp"
-        "${home}/mtp/rt"
-        "--spec"
-        "4"
-        "--spec-min-p"
-        "0.5"
-      ];
+      draft = dflash2Draft;
     };
 
     # SC117's abliterated Swift 1.5 (GSQ-RCO IQ3_XXS): the same shard layout and quant as the plain
@@ -252,14 +226,7 @@ let
       kv = "int8";
       experts = "--mmap-experts";
       extra = [ ];
-      draft = [
-        "--mtp"
-        "${home}/mtp/rt"
-        "--spec"
-        "4"
-        "--spec-min-p"
-        "0.5"
-      ];
+      draft = dflash2Draft;
     };
 
     # agentionai's Gyro quants (trellis experts, Hadamard-rotated) are one noPLE file each: the
@@ -282,7 +249,7 @@ let
       kv = "int8";
       experts = [ ];
       extra = [ ];
-      draft = gyroDraft;
+      draft = dflash2Draft;
     };
 
     strata-gyro-coder = {
@@ -299,8 +266,35 @@ let
       kv = "int8";
       experts = [ ];
       extra = [ ];
-      draft = gyroDraft;
+      draft = dflash2Draft;
       # Server-side sampling defaults; a request's own fields still win.
+      sampling = {
+        temperature = 0.6;
+        top_p = 0.95;
+        top_k = 20;
+        min_p = 0.05;
+      };
+    };
+
+    # agentionai's Signal 2 (Qwen3.8-Flash-Next tuned on agentic coding sessions, then Gyro-quantized).
+    # Strata has no Signal 2 entry; its card says to load the file as Gyro-M, so this mirrors strata-gyro-m.
+    strata-signal-m = {
+      description = "Strata server (Signal-2 Gyro-M TQ2_0 Qwen3.8-Flash-Next)";
+      routerName = "FN-125b-a6b-signal2-gyro-m-tq2";
+      portOffset = 12;
+      modelName = "signal-2-gyro-m-qwen3.8-flash-next-tq2_0";
+      models = "${home}/models/signal-2-flash-next-gyro-m";
+      native = "${home}/models/signal-2-flash-next-gyro-m/Signal-2-Flash-Next-Gyro-M-TQ2_0-noPLE.gguf";
+      pleGguf = pleTable;
+      mmproj = "../ista-iq3xxs/mmproj-Qwen3.8-Flash-Next-BF16.gguf";
+      # Built once with: tools/iq_pack.py --gguf <native> --out ~/packs/signal_m --compat-bf16
+      pack = "${home}/packs/signal_m";
+      profile = "expert-profile.bin";
+      kv = "int8";
+      experts = [ ];
+      extra = [ ];
+      draft = dflash2Draft;
+      # The card's recommended sampling; a request's own fields still win.
       sampling = {
         temperature = 0.6;
         top_p = 0.95;
@@ -399,10 +393,28 @@ let
         set -eu
         cd ${lib.escapeShellArg cfg.terminalPath}
         config=${launchConfig}
+        ${lib.optionalString (cfg.vision || llm.chatTemplate != null) ''
+          config="$RUNTIME_DIRECTORY/launch.json"
+          install -m 0644 ${launchConfig} "$config"
+        ''}
         ${lib.optionalString cfg.vision ''
           # Add the picture reader's program, from the engine component.
-          config="$RUNTIME_DIRECTORY/launch.json"
-          ${lib.getExe pkgs.jq} --arg exe ${engine}/strata-vision '.vision.exe = $exe' ${launchConfig} > "$config"
+          ${lib.getExe pkgs.jq} --arg exe ${engine}/strata-vision '.vision.exe = $exe' "$config" > "$config.tmp"
+          mv "$config.tmp" "$config"
+        ''}
+        ${lib.optionalString (llm.chatTemplate != null) ''
+          # Overlay the pack's tokenizer directory in $RUNTIME_DIRECTORY so Strata loads the
+          # Nix-managed chat template without modifying ~/packs on disk.
+          tok_dir="$RUNTIME_DIRECTORY/tokenizer"
+          rm -rf "$tok_dir"
+          mkdir -p "$tok_dir"
+          for f in ${lib.escapeShellArg "${v.pack}/tokenizer"}/*; do
+            [ -e "$f" ] || continue
+            ln -s "$f" "$tok_dir/$(basename "$f")"
+          done
+          ln -sf ${llm.chatTemplate} "$tok_dir/chat_template.jinja"
+          ${lib.getExe pkgs.jq} --arg tok "$tok_dir" '.tokenizer = $tok' "$config" > "$config.tmp"
+          mv "$config.tmp" "$config"
         ''}
         exec python/bin/python3.12 -m serve.server --engine strata \
           --config "$config" --host ${localLLM.bindHost} --port ${toString (localLLM.portFor v.portOffset)} \
@@ -454,6 +466,7 @@ let
       strata-orca-coder = cfg.orcaCoder.enable;
       strata-gyro-m = cfg.gyroM.enable;
       strata-gyro-coder = cfg.gyroCoder.enable;
+      strata-signal-m = cfg.signalM.enable;
     }
     .${unit}
   ) variants;
@@ -510,6 +523,13 @@ in
       `FN-125b-a6b-gyro-coder-l-tq3`. Its noPLE file goes in ~/models/gyro-coder-l and its pack in
       ~/packs/gyro_coder_l. agentionai's card says Coder-L needs their Strata branch, so check the
       pack's `--load-check` (native_expert_parity) before relying on it
+    '';
+
+    signalM.enable = lib.mkEnableOption ''
+      agentionai's Signal 2 Gyro-M (TQ2_0, Qwen3.8-Flash-Next tuned for agentic coding, fewer output
+      tokens) as a Strata model, listed by the router as `FN-125b-a6b-signal2-gyro-m-tq2`. Its noPLE
+      file goes in ~/models/signal-2-flash-next-gyro-m and its pack (tools/iq_pack.py --compat-bf16)
+      in ~/packs/signal_m. It leans towards action, so keep the harness's approval gates on
     '';
 
     vision = lib.mkOption {

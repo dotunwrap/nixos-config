@@ -97,6 +97,16 @@ let
       description,
       port,
     }:
+    let
+      baseExtraArgs =
+        cfg.extraEnvironment.EXTRA_ARGS or "--tensor-parallel-size ${toString cfg.tensorParallelSize}";
+      extraArgs = lib.concatStringsSep " " (
+        [ baseExtraArgs ]
+        ++ lib.optional (
+          llm.chatTemplate != null && !(lib.hasInfix "--chat-template" baseExtraArgs)
+        ) "--chat-template ${llm.chatTemplate}"
+      );
+    in
     {
       inherit description;
 
@@ -116,7 +126,6 @@ let
         # NCCL_PROTO is deliberately not set. It was LL, which suits small messages, but on this
         # pair (no peer-to-peer, all-reduce through host memory) it held prefill at about 930 tok/s;
         # letting NCCL choose (or Simple) gave about 1,320, with decode unchanged within noise.
-        EXTRA_ARGS = "--tensor-parallel-size ${toString cfg.tensorParallelSize}";
       }
       // lib.optionalAttrs (cfg.contextMode == "long" && cfg.speculation == "mtp") { PTH_FA = "1"; }
       // lib.optionalAttrs (cfg.contextMode == "long" && cfg.speculation == "dflash2") {
@@ -129,7 +138,10 @@ let
       // lib.optionalAttrs (modelDirs.${model} != null) {
         MODEL = "${cfg.repoPath}/models/${modelDirs.${model}}";
       }
-      // cfg.extraEnvironment;
+      // cfg.extraEnvironment
+      // {
+        EXTRA_ARGS = extraArgs;
+      };
 
       serviceConfig = {
         User = llm.user;

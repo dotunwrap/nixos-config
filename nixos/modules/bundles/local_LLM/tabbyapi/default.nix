@@ -99,6 +99,9 @@ let
     // lib.optionalAttrs (cfg.hugePages != null) {
       # EXL3_MOE_ARENA_HUGE only does anything with the pinned arena.
       cpu_moe_pinned_arena = true;
+    }
+    // lib.optionalAttrs (llm.chatTemplate != null) {
+      prompt_template = "local-llm-chat-template";
     };
     # TabbyAPI reads only the stop tokens from the model's generation_config.json, and with no
     # fallbacks a request that omits these runs at temperature 1.0 over the whole vocabulary
@@ -145,6 +148,10 @@ let
     [ -f ${cfg.modelPath}/config.json ] || { echo "tabbyapi: ${cfg.modelPath} has no model" >&2; exit 1; }
     cd ${install}/tabbyAPI
     install -m 644 ${tabbyConfig} config.yml
+    ${lib.optionalString (llm.chatTemplate != null) ''
+      mkdir -p templates
+      install -m 644 ${llm.chatTemplate} templates/local-llm-chat-template.jinja
+    ''}
     exec ${install}/venv/bin/python main.py
   '';
 in
