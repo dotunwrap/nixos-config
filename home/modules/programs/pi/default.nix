@@ -101,10 +101,6 @@ let
     "NInfer/Inkling" = "Inkling 2 Mini GSQ-RCO";
   };
 
-  # graphify (PyPI `graphifyy`) is installed with uv against Nix's Python, since uv's
-  # own downloaded interpreters cannot run on NixOS. Pinned: bump only after review.
-  graphifyVersion = "0.9.107";
-
   # Pi runs inside bubblewrap: $HOME is an empty tmpfs with only what Pi needs bound back in, the
   # project (the git toplevel of the working directory, else the directory itself) is the only
   # writable path outside ~/.pi, and ~/.ssh, ~/.gnupg, browser profiles and the rest of $HOME are
@@ -113,6 +109,7 @@ let
   # /nix, which the harness's nix tool needs; it also means Pi can ask the daemon to build.
   # PI_NO_SANDBOX=1 in the invoking shell runs Pi unsandboxed.
   harnessDir = config.programs.pi.harness.package;
+  inherit (config.programs.pi.harness) devPath;
 
   # Guardrail extensions are loaded by the wrapper with -e, from the read-only store, so Pi
   # cannot unload them from its own session by editing settings.json (settings cannot disable an
@@ -210,6 +207,15 @@ let
 " (
         p: ''args+=(--ro-bind-try "${p}" "${p}")''
       ) cfg.sandbox.readOnlyPaths}
+      ${lib.optionalString (devPath != null) ''
+        # programs.pi.harness.devPath: Pi loads the harness from this working copy. Read-only
+        # (Pi must not edit its own guardrails), unless it is inside the project, which is
+        # already bound read-write above.
+        case ${lib.escapeShellArg devPath}/ in
+          "$root"/*) ;;
+          *) args+=(--ro-bind-try ${lib.escapeShellArg devPath} ${lib.escapeShellArg devPath}) ;;
+        esac
+      ''}
       ${lib.concatMapStringsSep "
 " (
         p:
@@ -324,9 +330,6 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    # Newer pi and agent-browser than nixpkgs has; pi-agent-browser-native needs them.
-    nixpkgs.overlays = [ (import ./overlay.nix) ];
-
     # Adds pi-harness-config's store path to settings.json (see its Home Manager module). Extension
     # management (which extensions load) is the harness's own option, programs.pi.harness
     # .excludedExtensions. The locked guardrails are deliberately not excluded from it, so
@@ -435,31 +438,13 @@ in
             "$settings" > "$tmp" && run install -m 644 "$tmp" "$settings"
           rm -f "$tmp"
         '';
-
-        # Install the graphify CLI, then its Pi skill (written to ~/.pi/agent/skills/graphify).
-        # Needs network on first run; a failure only warns so activation still succeeds.
-        graphify = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-          export UV_PYTHON_DOWNLOADS=never UV_PYTHON=${lib.getExe pkgs.python3}
-          if ${lib.getExe pkgs.uv} tool install --quiet "graphifyy==${graphifyVersion}" \
-            && "$HOME/.local/bin/graphify" install --platform pi >/dev/null; then
-            :
-          else
-            echo "warning: graphify install failed; rerun home-manager switch with network" >&2
-          fi
-        '';
       };
 
-      packages = [
-        (if cfg.sandbox.enable then sandboxedPi else pkgs.pi-coding-agent)
-        pkgs.uv
-        # The CLI behind pi-agent-browser-native's agent_browser tool; it must be on PATH.
-        pkgs.agent-browser
-      ];
+      packages = [ (if cfg.sandbox.enable then sandboxedPi else pkgs.pi-coding-agent) ];
 
-      sessionPath = [ "$HOME/.local/bin" ];
-
-      # agent-browser drives Firefox (over WebDriver BiDi) instead of downloading Chrome, which the
-      # sandbox could not keep anyway: ~/.agent-browser is on the sandbox's tmpfs $HOME.
+      # The browser backend for the harness's agent_browser tool: agent-browser drives Firefox
+      # (over WebDriver BiDi) instead of downloading Chrome, which the sandbox could not keep
+      # anyway: ~/.agent-browser is on the sandbox's tmpfs $HOME.
       sessionVariables = {
         AGENT_BROWSER_ENGINE = "firefox";
         AGENT_BROWSER_EXECUTABLE_PATH = lib.getExe pkgs.firefox;
