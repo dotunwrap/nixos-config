@@ -204,7 +204,7 @@ in
   options.bundles.local_LLM.edge0 = {
     enable = lib.mkEnableOption ''
       edge0-strata serving Edge0-145B (Q3_K latent MoE, MTP speculative decoding), listed by the
-      router as `edge0-145b-q3k`. Measured on dosei (4070 Ti SUPER 16 GB + 4070 SUPER 12 GB, 30 GiB
+      router as `Edge0/Edge0`. Measured on dosei (4070 Ti SUPER 16 GB + 4070 SUPER 12 GB, 30 GiB
       RAM) at 42-54 tok/s decode and 267 tok/s 6.7K prefill in dual-GPU peer mode with resident RAM
       experts (~2.1x-2.6x faster than NInfer-all on the same hardware). Run `edge0-setup` once to
       build the engine and fetch weights
@@ -307,7 +307,9 @@ in
     environment.systemPackages = [ setup ];
 
     bundles.local_LLM.units.edge0-145b = {
-      routerName = "edge0-145b-q3k";
+      routerName = "Edge0/Edge0";
+      displayName = "Edge0 145B · Q3_K";
+      aliases = [ "edge0-145b-q3k" ];
       portOffset = 14;
       useModelName = "edge0-145b";
       inherit (cfg) contextSize;

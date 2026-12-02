@@ -34,14 +34,15 @@ let
   # while the first is still releasing its memory, and a start in that window sizes a KV pool
   # about 40% too small without any error. So each unit waits until every card is nearly empty
   # (under 1 GB used, up to two minutes) before it starts. Checks all cards, not just the first.
+  # Polls every half second: the old unit usually frees its VRAM within a second or two of stopping.
   waitGpuFree = pkgs.writeShellScript "local-llm-wait-gpu-free" ''
     smi=${config.hardware.nvidia.package.bin}/bin/nvidia-smi
-    for _ in $(${pkgs.coreutils}/bin/seq 1 60); do
+    for _ in $(${pkgs.coreutils}/bin/seq 1 240); do
       # An nvidia-smi failure or empty output is "unknown", not "free": keep waiting.
       busiest=$($smi --query-gpu=memory.used --format=csv,noheader,nounits 2>/dev/null \
         | ${pkgs.coreutils}/bin/sort -n | ${pkgs.coreutils}/bin/tail -n 1)
       [ -n "$busiest" ] && [ "$busiest" -lt 1000 ] && exit 0
-      ${pkgs.coreutils}/bin/sleep 2
+      ${pkgs.coreutils}/bin/sleep 0.5
     done
     echo "local-llm: GPU memory still in use after 120s, starting anyway" >&2
   '';
@@ -80,6 +81,10 @@ let
     models = lib.mapAttrs' (
       unit: u:
       lib.nameValuePair u.routerName {
+        # Pi lists models by id (alphabetical) with `name` beside it; ids read Backend/Type
+        # so they group by backend, then type; the weights and quant are in the name. Aliases keep retired ids routable without listing them.
+        name = u.displayName;
+        inherit (u) aliases;
         cmd = "${runUnit unit}";
         proxy = "http://127.0.0.1:${toString (portFor u.portOffset)}";
         checkEndpoint = "/v1/models";
@@ -94,8 +99,13 @@ let
         };
         # Appears as `meta.llamaswap` in /v1/models. Every unit serves a reasoning model, which
         # clients would otherwise guess from the name.
+        # `provider` (the id's Backend/ part) makes Pi's llama-swap extension list the model under
+        # a Pi provider per backend, so pickers that group by provider show one group per backend.
         metadata = {
           reasoning = true;
+        }
+        // lib.optionalAttrs (lib.hasInfix "/" u.routerName) {
+          provider = lib.head (lib.splitString "/" u.routerName);
         }
         // lib.optionalAttrs (u.thinkingFormat != null) { inherit (u) thinkingFormat; };
         # Stays loaded until another model is requested.
@@ -211,7 +221,20 @@ in
           options = {
             routerName = lib.mkOption {
               type = lib.types.str;
-              description = "Model name the router lists the unit under.";
+              description = ''
+                Model id the router lists the unit under. Clients sort by it, so it reads
+                Backend/Type (e.g. `Strata/Coder`), with a short suffix only where a backend
+                serves two of a type; the weights and quant go in `displayName`.
+              '';
+            };
+            displayName = lib.mkOption {
+              type = lib.types.str;
+              description = "Human-readable name the router advertises (Pi shows it beside the id and searches it).";
+            };
+            aliases = lib.mkOption {
+              type = lib.types.listOf lib.types.str;
+              default = [ ];
+              description = "Other ids the router also accepts for this unit, unlisted (e.g. a former routerName).";
             };
             portOffset = lib.mkOption {
               type = lib.types.ints.positive;
@@ -273,10 +296,10 @@ in
         {
           assertion =
             let
-              names = lib.mapAttrsToList (_: u: u.routerName) cfg.units;
+              names = lib.concatLists (lib.mapAttrsToList (_: u: [ u.routerName ] ++ u.aliases) cfg.units);
             in
             lib.length names == lib.length (lib.unique names);
-          message = "bundles.local_LLM: enabled units share a routerName; enable only one backend per model.";
+          message = "bundles.local_LLM: enabled units share a routerName or alias; enable only one backend per model.";
         }
         {
           # Two units on one port would start fine and the router would reach whichever bound first.

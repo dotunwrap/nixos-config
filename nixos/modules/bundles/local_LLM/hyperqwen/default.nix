@@ -279,7 +279,12 @@ in
 
     bundles.local_LLM.units = {
       hyperqwen = {
-        routerName = "qwen3.8-27b-w4a16";
+        routerName = "HyperQwen/Qwen";
+        displayName = "Qwen3.8 27B · W4A16";
+        aliases = [
+          "qwen3.8-27b-w4a16"
+          "q27b-base-w4a16"
+        ];
         portOffset = 1;
         useModelName = apiName;
         inherit (cfg) contextSize vision;
@@ -288,14 +293,24 @@ in
       # Swift 1.5 beside the default model: started by hand (or through the router), replacing
       # hyperqwen.service until that is started again. Both serve the API name `qwen3.8-27b`.
       hyperqwen-swift = {
-        routerName = "swift-1.5-27b-w4a16";
+        routerName = "HyperQwen/Swift";
+        displayName = "Qwen3.8 27B · W4A16";
+        aliases = [
+          "swift-1.5-27b-w4a16"
+          "q27b-swift1.5-w4a16"
+        ];
         portOffset = 2;
         useModelName = apiName;
         inherit (cfg) contextSize vision;
       };
-      # Swift with the refusal direction ablated, behind the router as `swift-1.5-27b-uncensored-w4a16`.
+      # Swift with the refusal direction ablated, behind the router as `HyperQwen/Swift-Uncensored`.
       hyperqwen-swift-uncensored = {
-        routerName = "swift-1.5-27b-uncensored-w4a16";
+        routerName = "HyperQwen/Swift-Uncensored";
+        displayName = "Qwen3.8 27B · W4A16";
+        aliases = [
+          "swift-1.5-27b-uncensored-w4a16"
+          "q27b-swift1.5-unc-w4a16"
+        ];
         portOffset = 3;
         useModelName = apiName;
         inherit (cfg) contextSize vision;

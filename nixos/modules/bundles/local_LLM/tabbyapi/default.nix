@@ -159,7 +159,7 @@ in
   options.bundles.local_LLM.tabbyapi = {
     enable = lib.mkEnableOption ''
       TabbyAPI serving an ExLlamaV3 (EXL3) Qwen3.8-Flash-Next quant, listed by the router as
-      `FN-125b-a6b-exl3-2.68bpw`. Install it first with `tabbyapi-install`
+      `TabbyAPI/Qwen`. Install it first with `tabbyapi-install`
     '';
 
     modelPath = lib.mkOption {
@@ -275,7 +275,12 @@ in
     environment.systemPackages = [ tabbyapiInstall ];
 
     bundles.local_LLM.units.tabbyapi = {
-      routerName = "FN-125b-a6b-exl3-2.68bpw";
+      routerName = "TabbyAPI/Qwen";
+      displayName = "Flash-Next 125B · EXL3 2.68bpw";
+      aliases = [
+        "FN-125b-a6b-exl3-2.68bpw"
+        "fn125b-base-exl3-2.68bpw"
+      ];
       portOffset = 6;
       useModelName = baseNameOf cfg.modelPath;
       inherit (cfg) contextSize vision;
