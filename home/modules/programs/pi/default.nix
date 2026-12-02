@@ -18,7 +18,8 @@ let
 
   # The router's backends, each of which the llama-swap extension registers as its own Pi provider
   # (from the router's `metadata.provider`), so pickers show one group per backend. Pi's model scope
-  # (enabledModels) lists them, plus `llama-swap` for any model the router gives no backend.
+  # (enabledModels) lists exactly these: Pi warns about a pattern that matches no model, so the
+  # base `llama-swap` provider (models the router gives no backend; none today) is left out.
   # Keep in sync with the Backend/ part of the router ids (nixos/modules/bundles/local_LLM).
   llamaSwapProviders = [
     "Edge0"
@@ -389,7 +390,7 @@ in
               then ((.defaultModel // "") | split("/")[0]) as $p
                 | (if any($providers[]; . == $p) then .defaultProvider = $p else . end)
               else . end) |
-             .enabledModels = (["llama-swap/*"] + [$providers[] | . + "/*"]) |
+             .enabledModels = [$providers[] | . + "/*"] |
              .defaultProvider //= $provider | .defaultModel //= $model |
              (if $url != "" then .["llama-swap"].url = $url else . end)' \
             "$settings" > "$tmp" && run install -m 644 "$tmp" "$settings"
