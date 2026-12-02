@@ -44,6 +44,8 @@ in
     };
     # ExLlamaV3 via TabbyAPI, experts split between the cards and RAM, as `FN-125b-a6b-exl3-2.68bpw`.
     tabbyapi.enable = true;
+    # edge0-strata serves Edge0-145B (Q3_K) in dual-GPU peer mode as `edge0-145b-q3k`.
+    edge0.enable = true;
     # Pi picks between the models through llama-swap on :18020.
     router = {
       enable = true;

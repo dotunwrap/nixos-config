@@ -107,6 +107,7 @@ in
 {
   # Backends: each registers its units in `bundles.local_LLM.units` and defines them.
   imports = [
+    ./edge0
     ./hyperqwen
     ./ninfer
     ./strata
