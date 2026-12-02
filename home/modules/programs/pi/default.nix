@@ -211,9 +211,10 @@ let
         # programs.pi.harness.devPath: Pi loads the harness from this working copy. Read-only
         # (Pi must not edit its own guardrails), unless it is inside the project, which is
         # already bound read-write above.
-        case ${lib.escapeShellArg devPath}/ in
+        dev=${lib.escapeShellArg devPath}
+        case "$dev/" in
           "$root"/*) ;;
-          *) args+=(--ro-bind-try ${lib.escapeShellArg devPath} ${lib.escapeShellArg devPath}) ;;
+          *) args+=(--ro-bind-try "$dev" "$dev") ;;
         esac
       ''}
       ${lib.concatMapStringsSep "
