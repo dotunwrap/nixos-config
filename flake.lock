@@ -736,11 +736,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796192229,
-        "narHash": "sha256-qKkzifElp/HKdjLdBkhHhmJx6ulm/MUoGFUtLfowJrQ=",
+        "lastModified": 1796192773,
+        "narHash": "sha256-lPvN5B1Qjdbc1KSyCMT6cnGcRophZCdFk+25IGMN/qo=",
         "owner": "nyoshe",
         "repo": "pi-harness-config",
-        "rev": "e1e230b1abcc9117682b740e054b88894aa5c7bc",
+        "rev": "61300fbe37450b47d74d7912bfa8ac1e986ff9f6",
         "type": "github"
       },
       "original": {
