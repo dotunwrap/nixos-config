@@ -125,6 +125,7 @@ let
     runtimeInputs = [
       pkgs.bubblewrap
       pkgs.coreutils
+      pkgs.findutils
       pkgs.git
     ];
     text = ''
@@ -238,6 +239,14 @@ let
       # (including the locked guardrail extensions) load compiled code from.
       jiti="$HOME/.cache/pi-jiti"
       stamp=${lib.escapeShellArg "${pkgs.pi-coding-agent}:${harnessDir}"}
+      ${lib.optionalString (devPath != null) ''
+        # programs.pi.harness.devPath: the extensions load from the working copy, and jiti's cache
+        # is keyed on their path, so the store-package cache never hits. Fold a fingerprint of the
+        # checkout into the stamp: it re-warms after the harness is edited, not on every launch.
+        dev=${lib.escapeShellArg devPath}
+        stamp="$stamp:$dev:$(find "$dev/extensions" "$dev/package.json" "$dev/package-lock.json" \
+          -type f -printf '%T@ %p\n' 2>/dev/null | sort | sha1sum | cut -d' ' -f1)"
+      ''}
       if [ "$(cat "$jiti/stamp" 2>/dev/null || true)" != "$stamp" ]; then
         echo "pi: warming the extension cache (first launch after an update)..." >&2
         rm -rf "$jiti"
