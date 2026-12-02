@@ -108,6 +108,8 @@ in
       # Guardrails live here: loaded by the wrapper from the store, so Pi cannot unload them by
       # editing settings.json.
       lockedHarnessExtensions = [ "protected-paths" ];
+      # Clipboard image paste (ctrl+v) needs the Wayland socket inside the sandbox.
+      sandbox.clipboard = true;
       # This config repo is readable from any directory, and writable only for a launch with
       # PI_SANDBOX_ALLOW_NIX_CHANGES=1; ~/.nixos is a symlink to /etc/nixos.
       sandbox.switchablePaths = [

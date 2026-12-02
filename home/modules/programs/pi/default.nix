@@ -127,7 +127,9 @@ let
       pkgs.coreutils
       pkgs.findutils
       pkgs.git
-    ];
+    ]
+    # Pi reads the clipboard through wl-paste (and writes it through wl-copy) on Wayland.
+    ++ lib.optional cfg.sandbox.clipboard pkgs.wl-clipboard;
     text = ''
       # --allow-nix-changes is this wrapper's own flag (same as PI_SANDBOX_ALLOW_NIX_CHANGES=1);
       # it is removed before the remaining arguments reach Pi.
@@ -175,13 +177,27 @@ let
 
       mkdir -p "$HOME/.pi"
 
+      # Without the display sockets, wl-copy, wl-paste and xclip cannot work. With the variables
+      # unset Pi sees a headless session and copies through the terminal (OSC 52) instead, and
+      # cannot paste images; with them set and the sockets missing, its native copy just fails.
+      # X11 is never bound (DISPLAY stays unset); Wayland is only bound with sandbox.clipboard.
+      display_args=(--unsetenv WAYLAND_DISPLAY --unsetenv DISPLAY)
+      ${lib.optionalString cfg.sandbox.clipboard ''
+        wl_sock="''${WAYLAND_DISPLAY:-}"
+        case "$wl_sock" in
+          "") ;;
+          /*) ;;
+          *) wl_sock="''${XDG_RUNTIME_DIR:-}/$wl_sock" ;;
+        esac
+        if [ -n "$wl_sock" ] && [ -S "$wl_sock" ]; then
+          display_args=(--unsetenv DISPLAY --dir "$(dirname "$wl_sock")" --bind "$wl_sock" "$wl_sock")
+        fi
+      ''}
+
       args=(
         --unshare-all --share-net --die-with-parent
         --proc /proc --dev /dev --tmpfs /tmp
-        # The display sockets are not bound, so wl-copy and xclip cannot work. With these unset Pi
-        # sees a headless session and copies through the terminal (OSC 52) instead; with them set
-        # and the sockets missing, its native copy just fails.
-        --unsetenv WAYLAND_DISPLAY --unsetenv DISPLAY
+        "''${display_args[@]}"
         --ro-bind /nix /nix
         --ro-bind /etc /etc
         # /bin/sh: pi-async spawns tasks through the hardcoded /bin/sh, which NixOS only provides
@@ -312,6 +328,17 @@ in
           Run `pi` inside a bubblewrap sandbox (see `sandboxedPi`): only the project directory and
           ~/.pi are writable, and most of $HOME (SSH and GPG keys, browser profiles) is not visible.
           Set `PI_NO_SANDBOX=1` to bypass it for one run.
+        '';
+      };
+      clipboard = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = ''
+          Bind the Wayland socket into the sandbox and put `wl-clipboard` on its PATH, so Pi can
+          paste clipboard images (ctrl+v) and copy through the real clipboard. Off by default
+          because the socket is not clipboard-only: Pi can then read the clipboard at any time
+          (passwords copied from a manager included) and use whatever other protocols the
+          compositor offers its clients, not just the clipboard. X11 is never bound.
         '';
       };
       readOnlyPaths = lib.mkOption {
