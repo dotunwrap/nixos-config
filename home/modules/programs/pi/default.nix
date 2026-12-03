@@ -145,6 +145,9 @@ let
 
       # The sandbox's $HOME is a tmpfs with only ~/.pi bound back; keep pi-lens state there.
       export PI_LENS_HOME="$HOME/.pi/pi-lens"
+      # pi-lens reads its global config from here (the harness module writes it): ~/.pi-lens is on the
+      # sandbox's tmpfs, but ~/.pi is bound back.
+      export PI_LENS_CONFIG_PATH="$HOME/.pi/pi-lens/config.json"
       # uvx (the freecad MCP server) needs a writable cache and tool dir; ~/.local/share/uv is bound
       # read-only below (for uv's pythons), so keep both with the rest of Pi's state.
       export UV_CACHE_DIR="$HOME/.pi/uv-cache"
@@ -221,6 +224,9 @@ let
         --ro-bind-try "$HOME/.config/mcp" "$HOME/.config/mcp"
         --bind-try "$HOME/.cache/nix" "$HOME/.cache/nix"
         --bind-try "$HOME/.npm" "$HOME/.npm"
+        # Claude Code's login and session files for pi-claude-bridge. Read-write: the bridge keeps
+        # its sessions under ~/.claude/projects. This exposes the Claude login to the sandbox.
+        --bind-try "$HOME/.claude" "$HOME/.claude"
         --bind "$HOME/.pi" "$HOME/.pi"
         --bind "$root" "$root"
         --ro-bind-try "$root/.git/hooks" "$root/.git/hooks"
