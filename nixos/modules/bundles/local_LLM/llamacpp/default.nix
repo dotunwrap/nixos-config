@@ -194,6 +194,13 @@ in
       # The template takes a reasoning effort through the system message; the server's own
       # chat_template_kwargs reach it as sent.
       thinkingFormat = null;
+      # The template takes low, high and xhigh (and off); llama-server answers any other
+      # reasoning_effort with a 400.
+      thinkingLevelMap = {
+        minimal = null;
+        medium = null;
+        xhigh = "xhigh";
+      };
       portOffset = 17;
       useModelName = cfg.qwen4.modelId;
       inherit (cfg.qwen4) contextSize vision;

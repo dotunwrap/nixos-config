@@ -154,7 +154,8 @@ let
         // {
           inherit (u) provider;
         }
-        // lib.optionalAttrs (u.thinkingFormat != null) { inherit (u) thinkingFormat; };
+        // lib.optionalAttrs (u.thinkingFormat != null) { inherit (u) thinkingFormat; }
+        // lib.optionalAttrs (u.thinkingLevelMap != null) { inherit (u) thinkingLevelMap; };
         # Stays loaded until another model is requested.
         ttl = 0;
       }
@@ -312,6 +313,21 @@ in
               type = lib.types.bool;
               default = false;
               description = "Whether this unit starts at boot when there is no router.";
+            };
+            thinkingLevelMap = lib.mkOption {
+              type = lib.types.nullOr (lib.types.attrsOf (lib.types.nullOr lib.types.str));
+              default = null;
+              example = {
+                minimal = null;
+                medium = null;
+                xhigh = "xhigh";
+              };
+              description = ''
+                Which thinking levels Pi offers for this model, advertised in /v1/models (Pi's
+                `thinkingLevelMap`): null hides a level, a string is the effort value sent for it
+                and turns on `xhigh` or `max`. For a chat template that takes fewer efforts than Pi
+                offers, since the server answers an unsupported one with a 400.
+              '';
             };
             thinkingFormat = lib.mkOption {
               type = lib.types.nullOr lib.types.str;
