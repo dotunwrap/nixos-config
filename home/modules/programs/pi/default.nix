@@ -47,6 +47,8 @@ let
     "Qwen3.8-FN EXL3" = "TabbyAPI";
     "Edge0-145B" = "Edge0";
     "Inkling 2 Mini GSQ-RCO" = "NInfer";
+    "Qwen4-35B-A3B" = "NInfer";
+    "Qwen4-35B-A3B UD" = "Strata";
   };
 
   # The router's ids before they were renamed to the models' titles (2026-12). The router still accepts

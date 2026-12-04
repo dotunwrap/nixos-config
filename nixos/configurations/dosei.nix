@@ -36,11 +36,16 @@ in
       gyroM.enable = true;
       gyroCoder.enable = true;
       signalM.enable = true;
+      # qwen4 stays off: the pinned Strata has no tokenizer rule for Qwen4 ('qwen4'), so its pack
+      # build fails. NInfer serves Qwen4-35B-A3B instead (below).
     };
-    # NInfer-all serves Inkling-2-Mini on the 16 GB card alone, as `Inkling 2 Mini GSQ-RCO`.
+    # NInfer-all serves Inkling-2-Mini on the 16 GB card alone, as `Inkling 2 Mini GSQ-RCO`, and
+    # Qwen4-35B-A3B (Unsloth UD-IQ4_XS converted to an NInfer artifact, MTP, vision) across both
+    # cards with every expert on the GPUs, as `Qwen4-35B-A3B`; a rebuild downloads and converts it.
     ninfer = {
       enable = true;
       inkling.enable = true;
+      qwen4.enable = true;
     };
     # ExLlamaV3 via TabbyAPI, experts split between the cards and RAM, as `Qwen3.8-FN EXL3`.
     tabbyapi.enable = true;

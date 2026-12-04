@@ -387,6 +387,70 @@ let
       };
     };
 
+    # Unsloth's Qwen4-35B-A3B (UD-IQ4_XS), the same qwen4exp architecture as Flash-Next at a smaller
+    # size (41 blocks, 256 experts, hidden 2048). Shard 2 holds only the PLE table, as in the IQ sets
+    # above. Nothing in the pinned engine or Strata's feed names this model, and the Flash-Next
+    # expert profile and dflash2 drafter do not fit it, so it runs with neither. The pack comes from
+    # `iq_pack.py --compat-bf16`, which Strata uses for ordinary Qwen4Exp GGUFs.
+    # DOES NOT WORK with Strata 0.1.70 (nor 0.2.25's engines): the pack build stops at the tokenizer
+    # step with "UnknownPreTokenizer: ... ('qwen4')". Strata refuses a pre-tokenizer rule it lacks on
+    # purpose. Kept for when upstream adds it; NInfer (`ninfer-qwen4`) serves this model today.
+    strata-qwen4 =
+      let
+        hf =
+          file:
+          "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/${file}";
+      in
+      {
+        description = "Strata server (Qwen4-35B-A3B UD-IQ4_XS)";
+        routerName = "Qwen4-35B-A3B UD";
+        displayName = "Qwen4-35B-A3B · IQ4_XS";
+        aliases = [
+          "Strata/Qwen4"
+          "qwen4-35b-a3b-iq4xs"
+        ];
+        portOffset = 16;
+        modelName = "qwen4-35b-a3b-ud-iq4_xs";
+        models = "${home}/models/qwen4-35b-a3b-iq4xs";
+        files = "Qwen4-35B-A3B-UD-IQ4_XS";
+        pleShard = true;
+        mmproj = "mmproj-BF16.gguf";
+        pack = "${home}/packs/qwen4_35b_a3b_iq4_xs";
+        packFlags = [ "--compat-bf16" ];
+        # No recorded expert profile for this model: the engine's default applies.
+        profile = null;
+        kv = "int8";
+        experts = "--mmap-experts";
+        extra = [ ];
+        draft = [ ];
+        # Qwen4 ships its own chat template in the GGUF; the shared Qwen Sharp one is for Qwen3.8.
+        sharedTemplate = false;
+        # The card's sampling (the GGUF's general.sampling.*); a request's own fields still win.
+        sampling = {
+          temperature = 1.0;
+          top_p = 0.95;
+          top_k = 20;
+        };
+        # Downloaded when the system is rebuilt (see the fetch unit below).
+        download = [
+          {
+            name = "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf";
+            url = hf "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf";
+            sha256 = "513d029c8c267ee07c9d6742dd9958629bb73d4046604524ce3a6734b813120c";
+          }
+          {
+            name = "Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf";
+            url = hf "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf";
+            sha256 = "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4";
+          }
+          {
+            name = "mmproj-BF16.gguf";
+            url = hf "mmproj-BF16.gguf";
+            sha256 = "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e";
+          }
+        ];
+      };
+
   };
 
   mkVariant =
@@ -411,9 +475,11 @@ let
         "--ple-gguf"
         ple
       ]
-      ++ [
+      ++ lib.optionals (v.profile != null) [
         "--expert-profile"
         "${cfg.terminalPath}/data/${v.profile}"
+      ]
+      ++ [
         "--expert-cache"
         "auto"
         "--prefill"
@@ -443,6 +509,9 @@ let
         max_tokens = 300;
         threads = 8;
       };
+
+      # The shared chat template is Qwen3.8's; a variant of another model keeps its own.
+      useTemplate = llm.chatTemplate != null && (v.sharedTemplate or true);
 
       launchConfig = pkgs.writeText "${unit}-launch.json" (
         builtins.toJSON (
@@ -506,7 +575,7 @@ let
           exit 1
         fi
         config=${launchConfig}
-        ${lib.optionalString (cfg.vision || llm.chatTemplate != null) ''
+        ${lib.optionalString (cfg.vision || useTemplate) ''
           config="$RUNTIME_DIRECTORY/launch.json"
           install -m 0644 ${launchConfig} "$config"
         ''}
@@ -515,7 +584,7 @@ let
           ${lib.getExe pkgs.jq} --arg exe ${engine}/strata-vision '.vision.exe = $exe' "$config" > "$config.tmp"
           mv "$config.tmp" "$config"
         ''}
-        ${lib.optionalString (llm.chatTemplate != null) ''
+        ${lib.optionalString useTemplate ''
           # Overlay the pack's tokenizer directory in $RUNTIME_DIRECTORY so Strata loads the
           # Nix-managed chat template without modifying ~/packs on disk.
           tok_dir="$RUNTIME_DIRECTORY/tokenizer"
@@ -542,8 +611,19 @@ let
         useModelName = v.modelName;
         inherit (cfg) contextSize vision;
       };
+      fetch = lib.optionalAttrs (v ? download) {
+        "${unit}-fetch" = localLLM.fetchUnit (
+          localLLM.fetchFiles {
+            dir = v.models;
+            files = v.download;
+          }
+        );
+      };
       service = {
         inherit (v) description;
+        # The model's files download when the system is rebuilt; a start waits for that to end.
+        requires = lib.optional (v ? download) "${unit}-fetch.service";
+        after = lib.optional (v ? download) "${unit}-fetch.service";
         environment = {
           HOME = home;
           STRATA_COMPONENTS_DIR = "${components}";
@@ -583,6 +663,7 @@ let
       strata-gyro-m = cfg.gyroM.enable;
       strata-gyro-coder = cfg.gyroCoder.enable;
       strata-signal-m = cfg.signalM.enable;
+      strata-qwen4 = cfg.qwen4.enable;
     }
     .${unit}
   ) variants;
@@ -648,6 +729,14 @@ in
       in ~/packs/signal_m. It leans towards action, so keep the harness's approval gates on
     '';
 
+    qwen4.enable = lib.mkEnableOption ''
+      Unsloth's Qwen4-35B-A3B (UD-IQ4_XS, no drafter) as a Strata model, listed by the router as
+      `Qwen4-35B-A3B UD`. Its two shards and mmproj download into ~/models/qwen4-35b-a3b-iq4xs when the
+      system is rebuilt and its pack (tools/iq_pack.py --compat-bf16) is built on the first start
+      in ~/packs/qwen4_35b_a3b_iq4_xs. Does not work yet: Strata has no tokenizer rule for Qwen4, so the
+      pack build fails (`ninfer-qwen4` serves this model)
+    '';
+
     vision = lib.mkOption {
       type = lib.types.bool;
       default = true;
@@ -666,6 +755,7 @@ in
 
   config = lib.mkIf llm.enable {
     bundles.local_LLM.units = lib.mapAttrs (_: b: b.unit) built;
-    systemd.services = lib.mapAttrs (_: b: b.service) built;
+    systemd.services =
+      lib.mapAttrs (_: b: b.service) built // lib.foldl' (a: b: a // b.fetch) { } (lib.attrValues built);
   };
 }

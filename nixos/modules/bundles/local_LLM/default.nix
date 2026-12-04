@@ -53,6 +53,52 @@ let
   # still loading.
   startTimeoutSec = 30 * 60;
 
+  # Downloads pinned files into `dir`. Each file is written as <name>.part and moved into place only
+  # once its SHA-256 matches, so a file that exists is a verified one. Resumes a partial download,
+  # skips what is already there, and needs no network when everything is present.
+  # files: [{ name = local file name; url = full URL; sha256 = hex; }]
+  fetchFiles =
+    { dir, files }:
+    pkgs.writeShellScript "local-llm-fetch" ''
+      set -eu
+      export PATH=${
+        lib.makeBinPath [
+          pkgs.coreutils
+          pkgs.curl
+        ]
+      }
+      mkdir -p ${lib.escapeShellArg dir}
+      cd ${lib.escapeShellArg dir}
+      ${lib.concatMapStrings (f: ''
+        if [ ! -e ${lib.escapeShellArg f.name} ]; then
+          echo "downloading ${f.name}"
+          curl -fL --retry 5 --retry-delay 5 -C - -o ${lib.escapeShellArg "${f.name}.part"} ${lib.escapeShellArg f.url}
+          if ! echo "${f.sha256}  ${f.name}.part" | sha256sum -c -; then
+            rm -f ${lib.escapeShellArg "${f.name}.part"}
+            exit 1
+          fi
+          mv ${lib.escapeShellArg "${f.name}.part"} ${lib.escapeShellArg f.name}
+        fi
+      '') files}
+    '';
+
+  # Systemd pieces for a model's download. The fetch unit is wanted by multi-user.target, so a
+  # rebuild that adds or changes a model starts the download at once, in the background; the
+  # model's own unit requires it, so a start waits for the files instead of racing the download.
+  fetchUnit = script: {
+    description = "Download model files for a local LLM unit";
+    wantedBy = [ "multi-user.target" ];
+    wants = [ "network-online.target" ];
+    after = [ "network-online.target" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      User = cfg.user;
+      ExecStart = "${script}";
+      TimeoutStartSec = "infinity";
+    };
+  };
+
   unitNames = lib.attrNames cfg.units;
   othersOf = unit: map (u: "${u}.service") (lib.remove unit unitNames);
 
@@ -291,6 +337,8 @@ in
           makeLogDir
           waitGpuFree
           startTimeoutSec
+          fetchFiles
+          fetchUnit
           ;
         inherit (cfg) logDir;
       };
