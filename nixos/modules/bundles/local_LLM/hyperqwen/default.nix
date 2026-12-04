@@ -28,6 +28,30 @@ let
     runScript = "bash";
   };
 
+  # On SIGTERM the tensor-parallel workers hang in teardown (vLLM waits 5s, re-signals, waits
+  # again) and hold the VRAM until they die: a stop took ~10s and the next model can't start
+  # until then. The unit now SIGKILLs after a short grace (stop ~3s, VRAM free ~1s after the
+  # kill). The cost: Python's resource_tracker dies too and leaves vLLM's multiprocessing
+  # shared memory (~200 MB, in RAM) in /dev/shm, so remove any psm_* file of ours that no
+  # process still has open or mapped. sem.mp-* semaphores are left alone: a live one need not
+  # show up in /proc/*/maps (a running vLLM's don't), so that test can't tell an orphan from
+  # another program's, and each is only 32 bytes.
+  cleanupShm = pkgs.writeShellScript "hyperqwen-cleanup-shm" ''
+    export PATH=${
+      lib.makeBinPath [
+        pkgs.coreutils
+        pkgs.findutils
+        pkgs.gnugrep
+      ]
+    }
+    for f in /dev/shm/psm_*; do
+      [ -O "$f" ] || continue
+      grep -qsF "$f" /proc/[0-9]*/maps && continue
+      [ -n "$(find /proc/[0-9]*/fd -lname "$f" -print -quit 2>/dev/null)" ] && continue
+      rm -f -- "$f"
+    done
+  '';
+
   # Bigger env for hyperqwen-setup only: adds the build tools the install scripts call (patch for
   # the vLLM series, cmake/ninja for xgrammar, uv for the venv) so the service's closure stays small.
   setupFhs = pkgs.buildFHSEnv {
@@ -149,7 +173,9 @@ let
         ExecStart = "${fhs}/bin/hyperqwen-fhs ${start}";
         # First start compiles kernels and captures CUDA graphs; a cold cache takes minutes.
         TimeoutStartSec = localLLM.startTimeoutSec;
-        TimeoutStopSec = "60s";
+        # See cleanupShm: SIGKILL the hung TP workers instead of waiting ~10s on them.
+        TimeoutStopSec = "2s";
+        ExecStopPost = "${cleanupShm}";
         Restart = "on-failure";
         RestartSec = "60s";
       };
