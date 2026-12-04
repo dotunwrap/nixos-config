@@ -283,9 +283,34 @@ let
       profile = "expert-profile.bin";
       # 29.9 GiB of experts do not all fit next to the KV cache; --expert-cache auto streams the
       # rest. Strata's GYRO.md serves the trellis packs without --mmap-experts.
+      # Without the mmap flag the engine falls back from its full 29.9 GiB RAM arena (not enough
+      # RAM) to a page-locked RAM copy of the experts the GPU cache lacks, read from the file
+      # otherwise. --mmap-experts drops that copy: ready in 35-44 s instead of 83-88 s and no
+      # swap, but the 12-16 GiB file tier does not stay in the page cache, so every long answer
+      # still read 4-11 GB from the drive: decode 34-64 tok/s instead of 66-106, and a 30K-token
+      # prompt took 40 s instead of 16 s. Not worth it for an agent client sending hundreds of
+      # requests an hour.
       kv = "int8";
       experts = [ ];
-      extra = [ ];
+      # The Coder's VRAM settings (KV past 32K cells in pinned RAM, 300 MiB reserve per card):
+      # the GPU expert cache grows from 13.6 to 17.5 GiB of the 29.9, decode hits go from 82-92%
+      # to 95-98%, and warm decode went from 66-94 to 66-123 tok/s on the same prompts. The RAM
+      # copy shrinks from 19.8 to 16.6 GiB, which does not change the start time.
+      extra = [
+        "--vram-reserve-mib"
+        "300"
+        "--kv-resident"
+        "32768"
+      ];
+      env = {
+        # The full 29.9 GiB arena never fits in this machine's free RAM (about 24.5 GiB at most),
+        # yet the engine waited 20 s for it on every start before falling back to the RAM copy.
+        STRATA_ARENA_RAM_WAIT_S = "0";
+        # Leave 3 GiB free instead of 4 so the RAM copy grows (16.6 -> 17.5 GiB) and fewer experts
+        # come from the file. With both: ready 88 -> 70 s, a 30K-token prompt 15.5 -> 11.9 s,
+        # decode about the same (66-123 -> 77-117 tok/s).
+        STRATA_RESIDENT_HEADROOM_GIB = "3";
+      };
       draft = dflash2Draft;
     };
 
@@ -343,7 +368,15 @@ let
       profile = "expert-profile.bin";
       kv = "int8";
       experts = [ ];
-      extra = [ ];
+      # Gyro-M's VRAM settings, measured on this model too: GPU expert cache 13.6 -> 17.5 GiB,
+      # decode hits 90-95% -> 95-98%, warm decode 65-82 -> 80-121 tok/s, a 30K-token prompt
+      # 18.3 -> 12.4 s, ready 83 -> 64 s, and swap after the test 3.7 -> 0.5 GB.
+      extra = [
+        "--vram-reserve-mib"
+        "300"
+        "--kv-resident"
+        "32768"
+      ];
       draft = dflash2Draft;
       # The card's recommended sampling; a request's own fields still win.
       sampling = {
@@ -523,7 +556,8 @@ let
             config.networking.hostName
             "${config.networking.hostName}:${toString llm.port}"
           ];
-        };
+        }
+        // (v.env or { });
         serviceConfig = {
           User = llm.user;
           RuntimeDirectory = unit;
