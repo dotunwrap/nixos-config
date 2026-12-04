@@ -119,6 +119,46 @@ let
       exit 1
     '';
 
+  # How Pi switches thinking and the levels it offers, per unit. Pi's `qwen-chat-template` format
+  # sends only `enable_thinking`, so for the Qwen units that share the Sharp chat template
+  # (`bundles.local_LLM.chatTemplate`, which steers effort: low, medium, or xhigh with `high` as an
+  # alias) a unit is advertised with the `chat-template` format instead, sending the template
+  # `enable_thinking`, `preserve_thinking` and the `reasoning_effort` of the level Pi is set to
+  # (left out when thinking is off). It goes through chat_template_kwargs because servers drop a
+  # top-level reasoning_effort before the template sees it (the template's README). `minimal`
+  # repeats `low`, so it is hidden. A unit's own `thinkingLevelMap` replaces this.
+  # Without the shared template a `qwen-chat-template` unit keeps that format, which only switches
+  # thinking on and off, so only off and on are offered.
+  sharpTemplate = u: u.thinkingFormat == "qwen-chat-template" && cfg.chatTemplate != null;
+  thinkingOf =
+    u:
+    if sharpTemplate u then
+      {
+        thinkingFormat = "chat-template";
+        chatTemplateKwargs = {
+          enable_thinking."$var" = "thinking.enabled";
+          preserve_thinking = true;
+          reasoning_effort = {
+            "$var" = "thinking.effort";
+            omitWhenOff = true;
+          };
+        };
+        thinkingLevelMap = if u.thinkingLevelMap != null then u.thinkingLevelMap else { minimal = null; };
+      }
+    else
+      lib.optionalAttrs (u.thinkingFormat != null) { inherit (u) thinkingFormat; }
+      // lib.optionalAttrs (u.thinkingLevelMap != null || u.thinkingFormat == "qwen-chat-template") {
+        thinkingLevelMap =
+          if u.thinkingLevelMap != null then
+            u.thinkingLevelMap
+          else
+            {
+              minimal = null;
+              low = null;
+              medium = null;
+            };
+      };
+
   routerConfig = (pkgs.formats.yaml { }).generate "local-llm-router.yaml" {
     healthCheckTimeout = startTimeoutSec + 60;
     # While a backend starts, stream status into the response's reasoning_content so clients like
@@ -154,8 +194,7 @@ let
         // {
           inherit (u) provider;
         }
-        // lib.optionalAttrs (u.thinkingFormat != null) { inherit (u) thinkingFormat; }
-        // lib.optionalAttrs (u.thinkingLevelMap != null) { inherit (u) thinkingLevelMap; };
+        // thinkingOf u;
         # Stays loaded until another model is requested.
         ttl = 0;
       }

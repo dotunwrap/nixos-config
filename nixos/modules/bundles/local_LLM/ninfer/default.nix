@@ -357,6 +357,9 @@ in
         # Its template takes a thinking-effort number, which the NInfer server fills from the
         # request's reasoning_effort.
         thinkingFormat = null;
+        # Its template takes none, minimal, low, medium, high and xhigh; Pi offers xhigh only when
+        # it is mapped.
+        thinkingLevelMap.xhigh = "xhigh";
         portOffset = 13;
         useModelName = inkling.modelId;
         inherit (cfg.inkling) contextSize vision;
@@ -394,6 +397,13 @@ in
         # The template takes a reasoning effort (xhigh|high|low|off) through the system message,
         # which the NInfer server fills from the request's reasoning_effort, as for Inkling.
         thinkingFormat = null;
+        # The template takes low, high and xhigh (and off); NInfer renders any other effort as the
+        # nearest of them, so hide the levels that would only repeat one.
+        thinkingLevelMap = {
+          minimal = null;
+          medium = null;
+          xhigh = "xhigh";
+        };
         portOffset = 15;
         useModelName = qwen4.modelId;
         inherit (cfg.qwen4) contextSize vision;
