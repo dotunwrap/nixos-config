@@ -47,6 +47,13 @@ in
       inkling.enable = true;
       qwen4.enable = true;
     };
+    # llama.cpp from PR #33695 serves Qwen4-35B-A3B (UD-IQ4_XS) with RadixArk's DFlash2 drafter across
+    # both cards, as `Qwen4-35B-A3B DFlash2`: 205-245 tok/s with a 163,840 context. The first rebuild
+    # compiles llama.cpp, downloads the drafter and converts it.
+    llamacpp = {
+      enable = true;
+      qwen4.enable = true;
+    };
     # ExLlamaV3 via TabbyAPI, experts split between the cards and RAM, as `Qwen3.8-FN EXL3`.
     tabbyapi.enable = true;
     # edge0-strata serves Edge0-145B (Q3_K) in dual-GPU peer mode as `Edge0-145B`.

@@ -167,6 +167,7 @@ in
     ./edge0
     ./hyperqwen
     ./ninfer
+    ./llamacpp
     ./strata
     ./tabbyapi
   ];

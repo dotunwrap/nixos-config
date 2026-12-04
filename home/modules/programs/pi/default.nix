@@ -24,6 +24,7 @@ let
   llamaSwapProviders = [
     "Edge0"
     "HyperQwen"
+    "LlamaCpp"
     "NInfer"
     "Strata"
     "TabbyAPI"
@@ -49,6 +50,7 @@ let
     "Inkling 2 Mini GSQ-RCO" = "NInfer";
     "Qwen4-35B-A3B" = "NInfer";
     "Qwen4-35B-A3B UD" = "Strata";
+    "Qwen4-35B-A3B DFlash2" = "LlamaCpp";
   };
 
   # The router's ids before they were renamed to the models' titles (2026-12). The router still accepts
