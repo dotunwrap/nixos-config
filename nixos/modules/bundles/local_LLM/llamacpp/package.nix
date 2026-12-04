@@ -15,6 +15,10 @@
   ) old.nativeBuildInputs;
   # This tree's ggml-cuda includes nvml.h, which nixpkgs' CUDA inputs for llama.cpp lack.
   buildInputs = old.buildInputs ++ [ pkgs.cudaPackages.cuda_nvml_dev ];
+  # The JSON-schema converter takes a trailing `\$` for the end anchor and leaves a trailing
+  # backslash (a 400 on pi-async's `^\$` tool parameter). With the patch such a pattern is
+  # unsupported, which accepts any string, as the converter already does for other patterns.
+  patches = (old.patches or [ ]) ++ [ ./json-schema-escaped-dollar.patch ];
   preConfigure = "";
   npmDeps = null;
   cmakeFlags = old.cmakeFlags ++ [ "-DCMAKE_CUDA_ARCHITECTURES=89" ];

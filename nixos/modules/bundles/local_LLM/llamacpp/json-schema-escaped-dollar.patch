@@ -1,0 +1,18 @@
+diff --git a/common/json-schema-to-grammar.cpp b/common/json-schema-to-grammar.cpp
+index da4fbfe..293877f 100644
+--- a/common/json-schema-to-grammar.cpp
++++ b/common/json-schema-to-grammar.cpp
+@@ -431,7 +431,12 @@ private:
+     }
+ 
+     std::string _pattern_to_rule(const std::string & pattern, const std::string & name) {
+-        if (pattern.length() < 2 || pattern.front() != '^' || pattern.back() != '$') {
++        // a trailing `\$` is a literal dollar sign, not the end anchor
++        size_t trailing_backslashes = 0;
++        for (size_t k = pattern.length(); k > 1 && pattern[k - 2] == '\\'; k--) {
++            trailing_backslashes++;
++        }
++        if (pattern.length() < 2 || pattern.front() != '^' || pattern.back() != '$' || trailing_backslashes % 2 == 1) {
+             throw unsupported_pattern("not anchored with '^' and '$'");
+         }
+         std::string sub_pattern = pattern.substr(1, pattern.length() - 2);
