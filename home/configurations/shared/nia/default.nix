@@ -103,6 +103,8 @@ in
 
     nvim.package = niavim.packages.${system}.default;
 
+    cachix.enable = true;
+
     pi = {
       enable = true;
       # dosei serves the models; other hosts reach it over Tailscale.

@@ -125,6 +125,7 @@ in
 {
   cachix.pull = [
     "dotunwrap"
+    "nia-nix"
     "niri-epireyn"
     "nix-auto-follow"
     "nix-community"

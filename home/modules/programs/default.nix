@@ -3,6 +3,7 @@ _:
 with lib;
 {
   options.programs = {
+    cachix.enable = mkEnableOption "Enable cachix";
     pi.enable = mkEnableOption "Enable pi";
     vial.enable = mkEnableOption "Enable vial";
     freecad.enable = mkEnableOption "Enable freecad";
