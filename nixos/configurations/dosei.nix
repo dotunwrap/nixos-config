@@ -26,7 +26,7 @@ in
     # chat_template_kwargs {"terse": false}), shared across HyperQwen, Strata, and TabbyAPI.
     chatTemplate = sharpChatTemplate;
 
-    # HyperQwen is on by default; Strata joins the router as `Strata/Qwen`, started on request.
+    # HyperQwen is on by default; Strata joins the router as `Qwen3.8-FN GSQ-RCO`, started on request.
     strata = {
       enable = true;
       coder.enable = true;
@@ -37,14 +37,14 @@ in
       gyroCoder.enable = true;
       signalM.enable = true;
     };
-    # NInfer-all serves Inkling-2-Mini on the 16 GB card alone, as `NInfer/Inkling`.
+    # NInfer-all serves Inkling-2-Mini on the 16 GB card alone, as `Inkling 2 Mini GSQ-RCO`.
     ninfer = {
       enable = true;
       inkling.enable = true;
     };
-    # ExLlamaV3 via TabbyAPI, experts split between the cards and RAM, as `TabbyAPI/Qwen`.
+    # ExLlamaV3 via TabbyAPI, experts split between the cards and RAM, as `Qwen3.8-FN EXL3`.
     tabbyapi.enable = true;
-    # edge0-strata serves Edge0-145B (Q3_K) in dual-GPU peer mode as `Edge0/Edge0`.
+    # edge0-strata serves Edge0-145B (Q3_K) in dual-GPU peer mode as `Edge0-145B`.
     edge0.enable = true;
     # Pi picks between the models through llama-swap on :18020.
     router = {

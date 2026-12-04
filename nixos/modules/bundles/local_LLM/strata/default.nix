@@ -106,9 +106,10 @@ let
   variants = {
     strata = {
       description = "Strata server (Qwen3.8-Flash-Next IQ3_XXS)";
-      routerName = "Strata/Qwen";
-      displayName = "Flash-Next 125B · IQ3_XXS";
+      routerName = "Qwen3.8-FN GSQ-RCO";
+      displayName = "Qwen3.8-FN · IQ3_XXS";
       aliases = [
+        "Strata/Qwen"
         "FN-125b-a6b-iq3xxs"
         "fn125b-base-iq3xxs"
       ];
@@ -129,9 +130,10 @@ let
 
     strata-coder = {
       description = "Strata server (Qwen3.8-Flash-Next Coder IQ1_M)";
-      routerName = "Strata/Coder";
-      displayName = "Flash-Next 125B · IQ1_M";
+      routerName = "Qwen3.8-FN GSQ-RCO Coder";
+      displayName = "Qwen3.8-FN · IQ1_M";
       aliases = [
+        "Strata/Coder"
         "FN-125b-a6b-coder-iq1m"
         "fn125b-coder-iq1m"
       ];
@@ -173,9 +175,10 @@ let
     # is served with the Coder's settings. Shard 2 (the PLE table) is the base model's, symlinked.
     strata-orca-coder = {
       description = "Strata server (Qwen3.8-Flash-Next Orca-Abliterated Coder IQ1_M)";
-      routerName = "Strata/Coder-Orca";
-      displayName = "Flash-Next 125B · Orca (uncensored) IQ1_M";
+      routerName = "Qwen3.8-FN Orca-Abliterated GSQ-RCO Coder";
+      displayName = "Qwen3.8-FN · IQ1_M";
       aliases = [
+        "Strata/Coder-Orca"
         "FN-125b-a6b-orca-coder-uncensored-iq1m"
         "fn125b-coder-orca-unc-iq1m"
       ];
@@ -202,9 +205,10 @@ let
 
     strata-swift = {
       description = "Strata server (Swift 1.5 Qwen3.8-Flash-Next IQ3_XXS)";
-      routerName = "Strata/Swift";
-      displayName = "Flash-Next 125B · IQ3_XXS";
+      routerName = "Swift 1.5 Qwen3.8-FN GSQ-RCO";
+      displayName = "Qwen3.8-FN · IQ3_XXS";
       aliases = [
+        "Strata/Swift"
         "swift-1.5-FN-125b-a6b-iq3xxs"
         "fn125b-swift1.5-iq3xxs"
       ];
@@ -234,9 +238,10 @@ let
     # ~/packs/swift_uncensored_iq3_xxs.
     strata-swift-uncensored = {
       description = "Strata server (Swift 1.5 Abliterated Qwen3.8-Flash-Next IQ3_XXS)";
-      routerName = "Strata/Swift-Uncensored";
-      displayName = "Flash-Next 125B · IQ3_XXS";
+      routerName = "Swift 1.5 Qwen3.8-FN GSQ-RCO abliterated";
+      displayName = "Qwen3.8-FN · IQ3_XXS";
       aliases = [
+        "Strata/Swift-Uncensored"
         "swift-1.5-uncensored-FN-125b-a6b-iq3xxs"
         "fn125b-swift1.5-unc-iq3xxs"
       ];
@@ -259,9 +264,10 @@ let
     # --pack plus --native <file>, with the MTP head and the IQ3_XXS expert profile.
     strata-gyro-m = {
       description = "Strata server (Gyro-M TQ2_0 Qwen3.8-Flash-Next)";
-      routerName = "Strata/Qwen-Gyro";
-      displayName = "Flash-Next 125B · Gyro-M TQ2_0";
+      routerName = "Qwen3.8-FN Gyro";
+      displayName = "Qwen3.8-FN · TQ2_0";
       aliases = [
+        "Strata/Qwen-Gyro"
         "FN-125b-a6b-gyro-m-tq2"
         "fn125b-gyro-m-tq2"
       ];
@@ -285,9 +291,10 @@ let
 
     strata-gyro-coder = {
       description = "Strata server (Gyro-Coder-L TQ3_0 Qwen3.8-Flash-Next)";
-      routerName = "Strata/Coder-Gyro";
-      displayName = "Flash-Next 125B · Gyro Coder-L TQ3_0";
+      routerName = "Qwen3.8-FN Gyro-Coder";
+      displayName = "Qwen3.8-FN · TQ3_0";
       aliases = [
+        "Strata/Coder-Gyro"
         "FN-125b-a6b-gyro-coder-l-tq3"
         "fn125b-gyro-coder-l-tq3"
       ];
@@ -317,9 +324,10 @@ let
     # Strata has no Signal 2 entry; its card says to load the file as Gyro-M, so this mirrors strata-gyro-m.
     strata-signal-m = {
       description = "Strata server (Signal-2 Gyro-M TQ2_0 Qwen3.8-Flash-Next)";
-      routerName = "Strata/Signal-2";
-      displayName = "Flash-Next 125B · Gyro-M TQ2_0";
+      routerName = "Signal 2 FN Gyro";
+      displayName = "Qwen3.8-FN · TQ2_0";
       aliases = [
+        "Strata/Signal-2"
         "FN-125b-a6b-signal2-gyro-m-tq2"
         "fn125b-signal2-gyro-m-tq2"
       ];
@@ -496,6 +504,7 @@ let
     {
       unit = {
         inherit (v) routerName displayName portOffset;
+        provider = "Strata";
         aliases = v.aliases or [ ];
         useModelName = v.modelName;
         inherit (cfg) contextSize vision;
@@ -549,7 +558,7 @@ in
   options.bundles.local_LLM.strata = {
     enable = lib.mkEnableOption ''
       Strata serving Qwen3.8-Flash-Next (IQ3_XXS, dflash2 drafter), with or without the other
-      backends. The router lists it as `Strata/Qwen`. Strata itself comes from Nix (see
+      backends. The router lists it as `Qwen3.8-FN GSQ-RCO`. Strata itself comes from Nix (see
       the release pinned at the top of this file)
     '';
 
@@ -561,46 +570,46 @@ in
 
     coder.enable = lib.mkEnableOption ''
       ISTA-DASLab's Qwen3.8-Flash-Next Coder (IQ1_M: half the experts, kept for code, tools and
-      images) as a second Strata model, listed by the router as `Strata/Coder`. It has no dflash2
+      images) as a second Strata model, listed by the router as `Qwen3.8-FN GSQ-RCO Coder`. It has no dflash2
       drafter. Its files and pack go in ~/models/coder-iq1m and ~/packs/coder_iq1_m
     '';
 
     orcaCoder.enable = lib.mkEnableOption ''
       Abiray's Qwen3.8-Flash-Next Orca-Abliterated Coder (GSQ-RCO IQ1_M) as a Strata model, listed
-      by the router as `Strata/Coder-Orca`. Its files go in ~/models/orca-coder-iq1m and its pack
+      by the router as `Qwen3.8-FN Orca-Abliterated GSQ-RCO Coder`. Its files go in ~/models/orca-coder-iq1m and its pack
       in ~/packs/orca_coder_iq1_m
     '';
 
     swift.enable = lib.mkEnableOption ''
       UkisAI's Swift 1.5 (a fine-tune of Qwen3.8-Flash-Next that thinks shorter; IQ3_XXS) as a
-      third Strata model, listed by the router as `Strata/Swift`. Its shards go in
+      third Strata model, listed by the router as `Swift 1.5 Qwen3.8-FN GSQ-RCO`. Its shards go in
       ~/models/swift-1.5-iq3xxs and its pack, built with Strata's tools/iq_pack.py, in
       ~/packs/swift_iq3_xxs
     '';
 
     swiftUncensored.enable = lib.mkEnableOption ''
       SC117's abliterated Swift 1.5 (IQ3_XXS) as a Strata model, listed by the router as
-      `Strata/Swift-Uncensored`. Its shards go in ~/models/swift-1.5-uncensored-iq3xxs
+      `Swift 1.5 Qwen3.8-FN GSQ-RCO abliterated`. Its shards go in ~/models/swift-1.5-uncensored-iq3xxs
       and its pack, built with Strata's tools/iq_pack.py, in ~/packs/swift_uncensored_iq3_xxs
     '';
 
     gyroM.enable = lib.mkEnableOption ''
       agentionai's Gyro-M (TQ2_0, about IQ3_XXS quality with 20% less GPU memory) as a Strata
-      model, listed by the router as `Strata/Qwen-Gyro`. Its noPLE file goes in ~/models/gyro-m, the
+      model, listed by the router as `Qwen3.8-FN Gyro`. Its noPLE file goes in ~/models/gyro-m, the
       PLE table in ~/models/qwen3.8-flash-next-ple, and its pack (tools/iq_pack.py --compat-bf16)
       in ~/packs/gyro_m
     '';
 
     gyroCoder.enable = lib.mkEnableOption ''
       agentionai's Gyro-Coder-L (TQ3_0, tuned for code) as a Strata model, listed by the router as
-      `Strata/Coder-Gyro`. Its noPLE file goes in ~/models/gyro-coder-l and its pack in
+      `Qwen3.8-FN Gyro-Coder`. Its noPLE file goes in ~/models/gyro-coder-l and its pack in
       ~/packs/gyro_coder_l. agentionai's card says Coder-L needs their Strata branch, so check the
       pack's `--load-check` (native_expert_parity) before relying on it
     '';
 
     signalM.enable = lib.mkEnableOption ''
       agentionai's Signal 2 Gyro-M (TQ2_0, Qwen3.8-Flash-Next tuned for agentic coding, fewer output
-      tokens) as a Strata model, listed by the router as `Strata/Signal-2`. Its noPLE
+      tokens) as a Strata model, listed by the router as `Signal 2 FN Gyro`. Its noPLE
       file goes in ~/models/signal-2-flash-next-gyro-m and its pack (tools/iq_pack.py --compat-bf16)
       in ~/packs/signal_m. It leans towards action, so keep the harness's approval gates on
     '';

@@ -91,7 +91,7 @@ in
 
     inkling = {
       enable = lib.mkEnableOption ''
-        Inkling-2-Mini GSQ-RCO IQ3_S on NInfer, as `NInfer/Inkling`. It runs on GPU 0
+        Inkling-2-Mini GSQ-RCO IQ3_S on NInfer, as `Inkling 2 Mini GSQ-RCO`. It runs on GPU 0
         (the 16 GB card) alone with every expert resident and DFlash 2 drafting: about 140-165
         tok/s on long prompts and 210-280 on code, with prefill near 2,900-3,300 tok/s
       '';
@@ -143,9 +143,13 @@ in
   config = lib.mkIf (llm.enable && cfg.enable && cfg.inkling.enable) {
     bundles.local_LLM.units.ninfer-inkling = {
       # The name Pi lists it under.
-      routerName = "NInfer/Inkling";
-      displayName = "Inkling-2 Mini · IQ3_S";
-      aliases = [ "inkling-2-mini-iq3s" ];
+      routerName = "Inkling 2 Mini GSQ-RCO";
+      provider = "NInfer";
+      displayName = "Inkling-2-Mini · IQ3_S";
+      aliases = [
+        "NInfer/Inkling"
+        "inkling-2-mini-iq3s"
+      ];
       # Its template takes a thinking-effort number, which the NInfer server fills from the
       # request's reasoning_effort.
       thinkingFormat = null;

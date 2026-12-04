@@ -13,14 +13,14 @@ let
   # settings.json as a store path.
 
   # Model Pi starts with, set only while settings.json has none so /model choices stick.
-  defaultModel = "Strata/Coder";
+  defaultModel = "Qwen3.8-FN GSQ-RCO Coder";
   defaultProvider = "Strata";
 
   # The router's backends, each of which the llama-swap extension registers as its own Pi provider
   # (from the router's `metadata.provider`), so pickers show one group per backend. Pi's model scope
   # (enabledModels) lists exactly these: Pi warns about a pattern that matches no model, so the
   # base `llama-swap` provider (models the router gives no backend; none today) is left out.
-  # Keep in sync with the Backend/ part of the router ids (nixos/modules/bundles/local_LLM).
+  # Keep in sync with the units' `provider` (nixos/modules/bundles/local_LLM).
   llamaSwapProviders = [
     "Edge0"
     "HyperQwen"
@@ -30,37 +30,71 @@ let
   ];
   localProviders = [ "llama-swap" ] ++ llamaSwapProviders;
 
-  # The router's ids before they were renamed Backend/Type (2026-12). The router still accepts
+  # The Pi provider each router id is listed under (the unit's `provider`): ids no longer carry
+  # it, so a saved defaultModel moved to a new id gets its provider from here.
+  modelProviders = {
+    "Qwen3.8-27B AutoRound" = "HyperQwen";
+    "Swift 1.5 HyperQwen" = "HyperQwen";
+    "Swift Qwen3.8-27B Uncensored" = "HyperQwen";
+    "Qwen3.8-FN GSQ-RCO Coder" = "Strata";
+    "Qwen3.8-FN Gyro-Coder" = "Strata";
+    "Qwen3.8-FN Gyro" = "Strata";
+    "Qwen3.8-FN Orca-Abliterated GSQ-RCO Coder" = "Strata";
+    "Qwen3.8-FN GSQ-RCO" = "Strata";
+    "Signal 2 FN Gyro" = "Strata";
+    "Swift 1.5 Qwen3.8-FN GSQ-RCO" = "Strata";
+    "Swift 1.5 Qwen3.8-FN GSQ-RCO abliterated" = "Strata";
+    "Qwen3.8-FN EXL3" = "TabbyAPI";
+    "Edge0-145B" = "Edge0";
+    "Inkling 2 Mini GSQ-RCO" = "NInfer";
+  };
+
+  # The router's ids before they were renamed to the models' titles (2026-12). The router still accepts
   # these as unlisted aliases, but Pi can't select an id it doesn't list, so a saved defaultModel
   # still set to one moves to its new id.
   renamedModels = {
-    "FN-125b-a6b-iq3xxs" = "Strata/Qwen";
-    "FN-125b-a6b-exl3-2.68bpw" = "TabbyAPI/Qwen";
-    "FN-125b-a6b-coder-iq1m" = "Strata/Coder";
-    "FN-125b-a6b-orca-coder-uncensored-iq1m" = "Strata/Coder-Orca";
-    "FN-125b-a6b-gyro-coder-l-tq3" = "Strata/Coder-Gyro";
-    "FN-125b-a6b-gyro-m-tq2" = "Strata/Qwen-Gyro";
-    "FN-125b-a6b-signal2-gyro-m-tq2" = "Strata/Signal-2";
-    "swift-1.5-FN-125b-a6b-iq3xxs" = "Strata/Swift";
-    "swift-1.5-uncensored-FN-125b-a6b-iq3xxs" = "Strata/Swift-Uncensored";
-    "qwen3.8-27b-w4a16" = "HyperQwen/Qwen";
-    "swift-1.5-27b-w4a16" = "HyperQwen/Swift";
-    "swift-1.5-27b-uncensored-w4a16" = "HyperQwen/Swift-Uncensored";
-    "edge0-145b-q3k" = "Edge0/Edge0";
-    "inkling-2-mini-iq3s" = "NInfer/Inkling";
+    "FN-125b-a6b-iq3xxs" = "Qwen3.8-FN GSQ-RCO";
+    "FN-125b-a6b-exl3-2.68bpw" = "Qwen3.8-FN EXL3";
+    "FN-125b-a6b-coder-iq1m" = "Qwen3.8-FN GSQ-RCO Coder";
+    "FN-125b-a6b-orca-coder-uncensored-iq1m" = "Qwen3.8-FN Orca-Abliterated GSQ-RCO Coder";
+    "FN-125b-a6b-gyro-coder-l-tq3" = "Qwen3.8-FN Gyro-Coder";
+    "FN-125b-a6b-gyro-m-tq2" = "Qwen3.8-FN Gyro";
+    "FN-125b-a6b-signal2-gyro-m-tq2" = "Signal 2 FN Gyro";
+    "swift-1.5-FN-125b-a6b-iq3xxs" = "Swift 1.5 Qwen3.8-FN GSQ-RCO";
+    "swift-1.5-uncensored-FN-125b-a6b-iq3xxs" = "Swift 1.5 Qwen3.8-FN GSQ-RCO abliterated";
+    "qwen3.8-27b-w4a16" = "Qwen3.8-27B AutoRound";
+    "swift-1.5-27b-w4a16" = "Swift 1.5 HyperQwen";
+    "swift-1.5-27b-uncensored-w4a16" = "Swift Qwen3.8-27B Uncensored";
+    "edge0-145b-q3k" = "Edge0-145B";
+    "inkling-2-mini-iq3s" = "Inkling 2 Mini GSQ-RCO";
     # The first rename's ids, live briefly on 2026-12-02.
-    "fn125b-base-iq3xxs" = "Strata/Qwen";
-    "fn125b-gyro-m-tq2" = "Strata/Qwen-Gyro";
-    "fn125b-coder-iq1m" = "Strata/Coder";
-    "fn125b-coder-orca-unc-iq1m" = "Strata/Coder-Orca";
-    "fn125b-gyro-coder-l-tq3" = "Strata/Coder-Gyro";
-    "fn125b-signal2-gyro-m-tq2" = "Strata/Signal-2";
-    "fn125b-swift1.5-iq3xxs" = "Strata/Swift";
-    "fn125b-swift1.5-unc-iq3xxs" = "Strata/Swift-Uncensored";
-    "fn125b-base-exl3-2.68bpw" = "TabbyAPI/Qwen";
-    "q27b-base-w4a16" = "HyperQwen/Qwen";
-    "q27b-swift1.5-w4a16" = "HyperQwen/Swift";
-    "q27b-swift1.5-unc-w4a16" = "HyperQwen/Swift-Uncensored";
+    "fn125b-base-iq3xxs" = "Qwen3.8-FN GSQ-RCO";
+    "fn125b-gyro-m-tq2" = "Qwen3.8-FN Gyro";
+    "fn125b-coder-iq1m" = "Qwen3.8-FN GSQ-RCO Coder";
+    "fn125b-coder-orca-unc-iq1m" = "Qwen3.8-FN Orca-Abliterated GSQ-RCO Coder";
+    "fn125b-gyro-coder-l-tq3" = "Qwen3.8-FN Gyro-Coder";
+    "fn125b-signal2-gyro-m-tq2" = "Signal 2 FN Gyro";
+    "fn125b-swift1.5-iq3xxs" = "Swift 1.5 Qwen3.8-FN GSQ-RCO";
+    "fn125b-swift1.5-unc-iq3xxs" = "Swift 1.5 Qwen3.8-FN GSQ-RCO abliterated";
+    "fn125b-base-exl3-2.68bpw" = "Qwen3.8-FN EXL3";
+    "q27b-base-w4a16" = "Qwen3.8-27B AutoRound";
+    "q27b-swift1.5-w4a16" = "Swift 1.5 HyperQwen";
+    "q27b-swift1.5-unc-w4a16" = "Swift Qwen3.8-27B Uncensored";
+    # The Backend/Type ids, live 2026-12-02 to 2026-12-04.
+    "HyperQwen/Qwen" = "Qwen3.8-27B AutoRound";
+    "HyperQwen/Swift" = "Swift 1.5 HyperQwen";
+    "HyperQwen/Swift-Uncensored" = "Swift Qwen3.8-27B Uncensored";
+    "Strata/Qwen" = "Qwen3.8-FN GSQ-RCO";
+    "Strata/Qwen-Gyro" = "Qwen3.8-FN Gyro";
+    "Strata/Coder" = "Qwen3.8-FN GSQ-RCO Coder";
+    "Strata/Coder-Gyro" = "Qwen3.8-FN Gyro-Coder";
+    "Strata/Coder-Orca" = "Qwen3.8-FN Orca-Abliterated GSQ-RCO Coder";
+    "Strata/Swift" = "Swift 1.5 Qwen3.8-FN GSQ-RCO";
+    "Strata/Swift-Uncensored" = "Swift 1.5 Qwen3.8-FN GSQ-RCO abliterated";
+    "Strata/Signal-2" = "Signal 2 FN Gyro";
+    "TabbyAPI/Qwen" = "Qwen3.8-FN EXL3";
+    "Edge0/Edge0" = "Edge0-145B";
+    "NInfer/Inkling" = "Inkling 2 Mini GSQ-RCO";
   };
 
   # graphify (PyPI `graphifyy`) is installed with uv against Nix's Python, since uv's
@@ -382,14 +416,15 @@ in
             --arg provider ${lib.escapeShellArg defaultProvider} \
             --argjson renamed ${lib.escapeShellArg (builtins.toJSON renamedModels)} \
             --argjson providers ${lib.escapeShellArg (builtins.toJSON llamaSwapProviders)} \
+            --argjson modelProviders ${lib.escapeShellArg (builtins.toJSON modelProviders)} \
             '(if .defaultProvider == "llama.cpp" then del(.defaultProvider, .defaultModel) else . end) |
              (if .defaultProvider == "local-llm" then del(.defaultProvider, .defaultModel) else . end) |
-             (if .defaultProvider == "llama-swap" and ($renamed[.defaultModel // ""] != null)
+             (if (.defaultProvider as $dp | $dp == "llama-swap" or any($providers[]; . == $dp))
+                and ($renamed[.defaultModel // ""] != null)
               then .defaultModel = $renamed[.defaultModel] else . end) |
-             (if .defaultProvider == "llama-swap"
-              then ((.defaultModel // "") | split("/")[0]) as $p
-                | (if any($providers[]; . == $p) then .defaultProvider = $p else . end)
-              else . end) |
+             (if (.defaultProvider as $dp | $dp == "llama-swap" or any($providers[]; . == $dp))
+                and ($modelProviders[.defaultModel // ""] != null)
+              then .defaultProvider = $modelProviders[.defaultModel] else . end) |
              .enabledModels = [$providers[] | . + "/*"] |
              .defaultProvider //= $provider | .defaultModel //= $model |
              (if $url != "" then .["llama-swap"].url = $url else . end)' \

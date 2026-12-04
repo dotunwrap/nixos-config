@@ -279,9 +279,11 @@ in
 
     bundles.local_LLM.units = {
       hyperqwen = {
-        routerName = "HyperQwen/Qwen";
-        displayName = "Qwen3.8 27B · W4A16";
+        routerName = "Qwen3.8-27B AutoRound";
+        provider = "HyperQwen";
+        displayName = "Qwen3.8-27B · W4A16";
         aliases = [
+          "HyperQwen/Qwen"
           "qwen3.8-27b-w4a16"
           "q27b-base-w4a16"
         ];
@@ -293,9 +295,11 @@ in
       # Swift 1.5 beside the default model: started by hand (or through the router), replacing
       # hyperqwen.service until that is started again. Both serve the API name `qwen3.8-27b`.
       hyperqwen-swift = {
-        routerName = "HyperQwen/Swift";
-        displayName = "Qwen3.8 27B · W4A16";
+        routerName = "Swift 1.5 HyperQwen";
+        provider = "HyperQwen";
+        displayName = "Qwen3.8-27B · W4A16";
         aliases = [
+          "HyperQwen/Swift"
           "swift-1.5-27b-w4a16"
           "q27b-swift1.5-w4a16"
         ];
@@ -303,11 +307,13 @@ in
         useModelName = apiName;
         inherit (cfg) contextSize vision;
       };
-      # Swift with the refusal direction ablated, behind the router as `HyperQwen/Swift-Uncensored`.
+      # Swift with the refusal direction ablated, behind the router as `Swift Qwen3.8-27B Uncensored`.
       hyperqwen-swift-uncensored = {
-        routerName = "HyperQwen/Swift-Uncensored";
-        displayName = "Qwen3.8 27B · W4A16";
+        routerName = "Swift Qwen3.8-27B Uncensored";
+        provider = "HyperQwen";
+        displayName = "Qwen3.8-27B · W4A16";
         aliases = [
+          "HyperQwen/Swift-Uncensored"
           "swift-1.5-27b-uncensored-w4a16"
           "q27b-swift1.5-unc-w4a16"
         ];

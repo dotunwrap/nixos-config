@@ -81,8 +81,9 @@ let
     models = lib.mapAttrs' (
       unit: u:
       lib.nameValuePair u.routerName {
-        # Pi lists models by id (alphabetical) with `name` beside it; ids read Backend/Type
-        # so they group by backend, then type; the weights and quant are in the name. Aliases keep retired ids routable without listing them.
+        # Pi lists models by id (the model's title) with `name` (base model and quant) beside it and the
+        # provider (backend) after.
+        # Aliases keep retired ids routable without listing them.
         name = u.displayName;
         inherit (u) aliases;
         cmd = "${runUnit unit}";
@@ -99,13 +100,13 @@ let
         };
         # Appears as `meta.llamaswap` in /v1/models. Every unit serves a reasoning model, which
         # clients would otherwise guess from the name.
-        # `provider` (the id's Backend/ part) makes Pi's llama-swap extension list the model under
+        # `provider` (the unit's backend) makes Pi's llama-swap extension list the model under
         # a Pi provider per backend, so pickers that group by provider show one group per backend.
         metadata = {
           reasoning = true;
         }
-        // lib.optionalAttrs (lib.hasInfix "/" u.routerName) {
-          provider = lib.head (lib.splitString "/" u.routerName);
+        // {
+          inherit (u) provider;
         }
         // lib.optionalAttrs (u.thinkingFormat != null) { inherit (u) thinkingFormat; };
         # Stays loaded until another model is requested.
@@ -222,14 +223,22 @@ in
             routerName = lib.mkOption {
               type = lib.types.str;
               description = ''
-                Model id the router lists the unit under. Clients sort by it, so it reads
-                Backend/Type (e.g. `Strata/Coder`), with a short suffix only where a backend
-                serves two of a type; the weights and quant go in `displayName`.
+                Model id the router lists the unit under: the model's title as its Hugging Face card
+                gives it, without the repo's packaging words (GGUF, file sizes) or the quant type, and with
+                Flash-Next written FN, e.g. `Qwen3.8-FN GSQ-RCO Coder`. The backend is not part of it
+                (see `provider`) and the quant type goes in `displayName`.
+              '';
+            };
+            provider = lib.mkOption {
+              type = lib.types.str;
+              description = ''
+                Backend serving the unit (e.g. `Strata`). The router advertises it as
+                `metadata.provider`, and Pi lists the unit under a provider of that name.
               '';
             };
             displayName = lib.mkOption {
               type = lib.types.str;
-              description = "Human-readable name the router advertises (Pi shows it beside the id and searches it).";
+              description = "Base model and quant type, as `Base · quant` (e.g. `Qwen3.8-FN · IQ1_M`). Pi shows it in parentheses beside the id.";
             };
             aliases = lib.mkOption {
               type = lib.types.listOf lib.types.str;
