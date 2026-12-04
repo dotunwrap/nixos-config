@@ -211,6 +211,9 @@ let
         # /bin/sh: pi-async spawns tasks through the hardcoded /bin/sh, which NixOS only provides
         # as a symlink into /nix; without it every async_run fails with "Failed to start detached task".
         --ro-bind-try /bin /bin
+        # /usr/bin/env: npm-installed tools (pi-lens's tsc, biome, oxlint) use `#!/usr/bin/env node`; without it
+        # they fail with "bad interpreter", so pi-lens cannot verify typescript and never starts the TS server.
+        --ro-bind-try /usr/bin /usr/bin
         --ro-bind-try /run/current-system /run/current-system
         --tmpfs "$HOME"
         --symlink "$(readlink "$HOME/.nix-profile" || echo /nonexistent)" "$HOME/.nix-profile"
