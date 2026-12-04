@@ -710,11 +710,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1794496752,
-        "narHash": "sha256-J6kVDpzeoDwzTZkJuv6aMOJgKwKPH5uDSxPnPziQIdU=",
+        "lastModified": 1796225688,
+        "narHash": "sha256-CzACe93DLvQAou4Nh9M8brO2L3tAdu0sqlECebk1aw8=",
         "owner": "nyoshe",
         "repo": "orca-slicer-nix",
-        "rev": "130a4b65dfe2fd6f3720eeae2902da3ababc619e",
+        "rev": "0f0064812faf93a9eed7dff8fbb384d33d3974bf",
         "type": "github"
       },
       "original": {
